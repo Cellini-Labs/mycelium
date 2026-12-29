@@ -1,5 +1,6 @@
 // The day, screen time, and which windows are chats.
 
+import ApplicationServices
 import Foundation
 import IOKit.pwr_mgt
 
