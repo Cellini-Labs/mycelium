@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key><string>local.startup1.recorder</string>
+	<key>CFBundleName</key><string>Mycelium</string>
+	<key>CFBundleDisplayName</key><string>Mycelium</string>
+	<key>CFBundleIconFile</key><string>Mycelium</string>
+	<key>CFBundleExecutable</key><string>Recorder</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>0.2</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>LSMinimumSystemVersion</key><string>26.0</string>
+	<key>LSUIElement</key><true/>
+	<key>SUFeedURL</key><string>https://cellinilabs.com/mycelium/appcast.xml</string>
+	<key>SUPublicEDKey</key><string>kH625YNDOiUeKV1OeI1W5UL240kJKJnFf9G1+ki5C5g=</string>
+	<key>SUVerifyUpdateBeforeExtraction</key><true/>
+	<key>SURequireSignedFeed</key><true/>
+	<key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
+	<key>SURequireFeedBundleIdentifier</key><true/>
+	<key>SUAllowsAutomaticUpdates</key><false/>
+</dict>
+</plist>

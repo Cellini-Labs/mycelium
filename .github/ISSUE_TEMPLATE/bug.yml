@@ -1,0 +1,45 @@
+name: Something does not work
+description: A crash, a wrong answer, something missing or something that looks broken
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Please do not attach real screenshots, chats or your database.** They can show other people. Describe it with made-up names instead."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated?
+      placeholder: |
+        1. Open …
+        2. Press …
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version of Mycelium
+      description: In the menu Mycelium, under About
+    validations: { required: true }
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS
+      placeholder: MacBook Air M2, macOS 27.0
+    validations: { required: true }
+  - type: dropdown
+    id: writer
+    attributes:
+      label: If it is about an answer, who wrote it?
+      description: The line under the answer says it
+      options: [Not about an answer, Claude, Apple's model on this Mac, Qwen]
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Privacy
+      options:
+        - label: There is nothing private about me or anybody else in this report
+          required: true

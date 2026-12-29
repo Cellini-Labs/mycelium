@@ -1,0 +1,37 @@
+# Other people's projects (about 1 GB, some not open source). Listed in README.md.
+/reference-repos/
+
+# Build output and test results
+build/
+.build/
+*.app
+/reading-test/reading-test
+/reading-test/results.csv
+
+# Recorded data and pictures
+*.db
+*.db-*
+*.sqlite*
+*.png
+*.jpg
+*.jpeg
+*.heic
+*.mov
+*.mp4
+
+# Keys and secrets
+.env*
+*.pem
+*.key
+*.p8
+*.p12
+*.mobileprovision
+
+.DS_Store
+.claude/settings.local.json
+
+# Pictures for the README. Made-up people only.
+!/docs/pictures/*.png
+
+# The film before the welcome. Drawn, and everything in it is made up.
+!/recorder/Introduction/Introduction.mp4
