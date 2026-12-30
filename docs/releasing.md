@@ -6,7 +6,7 @@
 
 This makes `recorder/build/Mycelium-<version>.dmg` and its checksum from exactly that commit. It does not touch an installed app and runs no tests, so run `./recorder/build.sh check` on the same commit first. The version is `CFBundleShortVersionString` in `recorder/Info.plist`.
 
-It also gets Sparkle, the program that updates the app, once and only that exact file, and puts it into the app.
+It also gets Sparkle, the program that updates the app, once and only that exact file, and puts it into the app. And it makes `llama-server`, which runs Qwen, from the source of llama.cpp with `llama.sh`: a few minutes, once. If there is no `cmake`, that script gets the official one and uses it only there. Qwen itself, 6 GB, is not in the app.
 
 ## Updates
 
@@ -28,7 +28,7 @@ DOWNLOADS=https://github.com/Cellini-Labs/mycelium/releases/download/v<version>/
 
 - The build number is the time of the commit, so a later commit is always higher.
 - `SUFeedURL`, the identifier and the key are final with the first release. An app that is out keeps asking at the old address.
-- End the news with: "If you quit Mycelium after the download, the new version is installed then."
+- End the news with: "If you quit Mycelium after the new version was downloaded, it is installed then."
 - Make `Store.format` higher only if the version before would misread or damage the data. The data is then copied first.
 - Never change the key and the certificate in the same release, and never the identifier.
 
@@ -70,6 +70,7 @@ The folder of the saved data and the names in the Keychain do not depend on it. 
 - [ ] At the first release: the README and the install guide link to it
 - [ ] The pictures in the README still look like the app, with made-up people only
 - [ ] If the app contains anything new from others, it is in [Third-party notices](third-party.md)
+- [ ] Qwen answers a question in the app from the disk image, and **Download Qwen** starts, stops and goes on
 - [ ] The version before still opens data that this one has used, or `Store.format` is higher
 - [ ] An app of the last release was updated to this one, and its saved data opened
 - [ ] The release on GitHub has the tag `v<version>`, the `.dmg`, the checksum, and [the notes](release-notes.md)

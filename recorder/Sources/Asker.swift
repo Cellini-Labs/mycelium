@@ -52,6 +52,11 @@ func reply(
             (question.people, question.choices) = ([one], [])
             taken = "I took this as \(one.name)."
         }
+        // A model miscounts, and code doesn't. Nothing of it is sent.
+        if let asked = askedCount(question), var answer = library.countedMessages(asked, question) {
+            if let taken { answer.notes.append(taken) }
+            return answer
+        }
         // What is known, and what you corrected, comes before what is read again.
         if question.isDirect, question.people.count == 1, !question.isGuess, sending == nil || !question.isFollowUp,
             isPlainFact(question), !has("\\b(and|how (many|long))\\b", text),

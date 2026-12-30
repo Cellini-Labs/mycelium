@@ -27,6 +27,10 @@ struct Guide: View {
                     "People",
                     "From your saved chats: dates to remember, details and messages. “Possibly” means Mycelium found it itself. The tick keeps it. People works only with WhatsApp and Instagram, in English."
                 )
+                line(
+                    "Better private answers",
+                    "Settings > AI > Download Qwen. Qwen is a free AI that runs on this Mac. It is 6 GB, and we estimate that it needs 16 GB of memory. We tried it only with 24 GB. Press the button once and go on with your work. When it is here, it answers by itself. If the download stops, open the same page and press Go On with the Download."
+                )
                 line("Search", "Looks in messages, pages, videos and apps. A comma means “or”.")
             }
             Section(named: "Keys") {
@@ -57,6 +61,10 @@ struct Guide: View {
                 line(
                     "Your Claude or ChatGPT plan",
                     "Settings > AI > Connect lets the Claude or ChatGPT app on this Mac ask Mycelium, while “Let AI apps on this Mac read Mycelium” is on. The answers appear in that app. What it reads goes to Anthropic or OpenAI. In that app, choose Haiku 5.5 or GPT-6 Luna yourself."
+                )
+                line(
+                    "The download of Qwen",
+                    "Only after you press Download Qwen, the file comes from huggingface.co, a website for AI models, and the servers it uses. They see your internet address and that Mycelium asks, and nothing that is saved. Then Qwen works without internet."
                 )
                 line(
                     "New versions",

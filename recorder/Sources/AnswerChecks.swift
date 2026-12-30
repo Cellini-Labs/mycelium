@@ -83,13 +83,18 @@ let planWords: Set = [
 ]
 
 /// "yes im in". "Sorry i cant do it with you" and "wanna do it with me?" are no yes.
-func agrees(_ text: String) -> Bool {
-    let text = text.replacingOccurrences(
+func agrees(_ whole: String) -> Bool {
+    let text = whole.replacingOccurrences(
         of: "\\b(partners?|team|pair)\\b", with: "", options: [.regularExpression, .caseInsensitive])  // "bring a partner"
     func has(_ pattern: String) -> Bool {
         text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
-    return has(togetherWords) && !saysNo(text)
+    // "My partner for the cup is Fern" and "Fern is my partner".
+    let isNamed =
+        whole.range(
+            of: "\\bmy (partner|teammate) for( \\w+){1,5} is \\w+\\W*$|\\bis (my|ur|your) (partner|teammate)\\b",
+            options: [.regularExpression, .caseInsensitive]) != nil
+    return (has(togetherWords) || isNamed) && !saysNo(text)
         && !has(
             "\\?\\s*$|^\\W*((so|hey|yo|and|or|but|ok(ay)?) )*(wanna|want to|do (u|you)|does|did|can|could|should|shall|will|would|are|r|is|who|how about|what about)\\b"
         )

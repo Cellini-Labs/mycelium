@@ -26,19 +26,17 @@ cp Icon/Mycelium.icns $new/Contents/Resources/Mycelium.icns
 cp Icon/CelliniLabs.svg Introduction/Introduction.mp4 $new/Contents/Resources/
 # The program inside keeps its first name, because Claude Code starts it by that name.
 cp build/Recorder $new/Contents/MacOS/Recorder
-# Qwen's program, if it was downloaded. Only this exact file is used. See "A stronger AI" in the README.
-llama="$HOME/Library/Application Support/Mycelium/llama-b13714-bin-macos-arm64.tar.gz"
-if [[ -f $llama ]]; then
-    echo "f5464a9d940358a7a8eb4dadb1eadcfd63af488b5f40b0dde49f20b4b6d64ca6  $llama" | shasum -a 256 -c - > /dev/null
+# The program that runs Qwen, if you made it once with llama.sh, or if Qwen is on this Mac. See "A stronger AI" in the README.
+if [[ -d build/llama || -f "$HOME/Library/Application Support/Mycelium/qwen3.5-9b.gguf" ]]; then
+    ./llama.sh
     mkdir -p $new/Contents/Helpers
-    tar xzf $llama -C $new/Contents/Helpers --strip-components 1 'llama-b13714/llama-server' 'llama-b13714/*.dylib' 'llama-b13714/LICENSE'
-    mv $new/Contents/Helpers/LICENSE $new/Contents/Resources/llama.cpp-LICENSE
+    cp build/llama/llama-server $new/Contents/Helpers/
+    cp build/llama/llama.cpp-LICENSES $new/Contents/Resources/
 fi
 # With the same certificate each time, macOS should keep the permissions after a rebuild. Without it, they are lost.
 identity="Recorder on this Mac"
 security find-identity -p codesigning | grep -qF "\"$identity\"" || identity=-
-# Not with the hardened runtime: that refuses the program's own libraries without a paid Apple account.
-for file in $new/Contents/Helpers/*(N.); do codesign --force --sign "$identity" $file; done
+for file in $new/Contents/Helpers/*(N.); do codesign --force --options runtime --sign "$identity" $file; done
 codesign --force --options runtime --sign "$identity" $new
 codesign --verify $new
 rm -rf Mycelium.app

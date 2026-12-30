@@ -206,29 +206,32 @@ private extension View {
 
 /// The three to choose from, as rows. Settings and the first start show the same.
 private struct AIChoices: View {
-    let asker: Asker
+    @ObservedObject var asker: Asker
     @ObservedObject var claude: ClaudeSettings
     @ObservedObject var gpt: ClaudeSettings
     @Binding var settingUp: OnlineAI?
-    @State private var isQwenHere = Qwen.isHere
+    @ObservedObject private var qwen = QwenDownload.shared
     @State private var hasAppleAI = SystemLanguageModel.default.isAvailable
 
     init(asker: Asker, settingUp: Binding<OnlineAI?>) {
         (self.asker, claude, gpt, _settingUp) = (asker, asker.claude, asker.gpt, settingUp)
     }
 
+    private var hasQwen: Bool { qwen.isHere && qwen.canRun && !qwen.didNotStart }
+
     var body: some View {
         AIChoiceRow(
             isOn: !claude.isOn && !gpt.isOn, name: "On this Mac",
-            model: isQwenHere ? "Qwen" : hasAppleAI ? "Apple's AI" : "No AI yet",
-            needs: isQwenHere
+            model: hasQwen ? "Qwen" : hasAppleAI ? "Apple's AI" : "No AI yet",
+            needs: hasQwen
                 ? "Works without internet."
-                : "Works without internet. Qwen, the better private AI, is not on this Mac"
+                : "Works without internet. "
                     + (hasAppleAI
-                        ? ", so answers are simpler."
-                        : ", and Apple's AI is off or not ready. Ask still finds things, but its answers are very simple."),
+                        ? "Its answers are simpler than Qwen's."
+                        : "Apple's AI is off or not ready. Ask still finds things, but its answers are very simple."),
             goes: "Nothing leaves this Mac", isPrivate: true, costs: "Free"
         ) { asker.answer(with: nil) }
+        QwenRow(isBusy: asker.working != nil, isChosen: !claude.isOn && !gpt.isOn)
         choice(claude)
         choice(gpt)
     }

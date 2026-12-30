@@ -518,7 +518,25 @@ func answerInSteps(
     // The person of the question before is only looked up again if their chat is not in the conversation any more, or
     // has something new.
     let talked = library.isSending ? library.talkedAbout(question) : nil
-    if let talked {
+    // "How long did I watch chess videos": Qwen only says which ones they are, and code adds up their time.
+    let timed =
+        library.isSending || !question.people.isEmpty
+        ? nil : askedTime(question, places: Array(Set(library.timed.map(\.placeName) + library.things.map(\.place))))
+    if let timed {
+        var arguments = ["what": timed.kind.rawValue]
+        if let period = question.period {
+            arguments["from"] = String(writeTime(period.from).prefix(10))
+            arguments["to"] = String(writeTime(min(period.to, now + 60) - 1).prefix(10))
+        }
+        let days = question.period.map { ($0.from, $0.to) } ?? (.distantPast, .distantFuture)
+        let isLong = library.list(timed.kind.rawValue, days.0, days.1).groups.reduce(0) { $0 + $1.lines.count } > 60
+        await lookUpNow(
+            [own("list", arguments)] + (isLong ? [own("list", arguments.merging(["part": "2"]) { $1 })] : []), isLast: true)
+        goesOn(
+            "",
+            "Which of these are about “\(timed.about)”? Judge by what you know of the titles, also if the word itself is not in them. Do not add up any times, that is done for you. Write “Answer:” and only their ids, such as (p3, p7). If none is about it, write “Answer: none”."
+        )
+    } else if let talked {
         await lookUpNow([own("chat", ["name": talked.name, "about": talked.about])], isLast: false)
     } else if question.people.count == 1, !question.isGuess,
         library.named(in: question.text) != nil
@@ -722,6 +740,17 @@ func answerInSteps(
             }
 
             var said = reply["content"] as? String ?? ""
+            if let timed, !listed.isEmpty, let part = said.components(separatedBy: "Answer:").dropFirst().last {
+                let ids = Set(part.matches(of: #/\bp\d+\b/#).map { String($0.0) })
+                if !ids.isEmpty || part.range(of: "\\bnone\\b", options: [.regularExpression, .caseInsensitive]) != nil {
+                    let days = question.period.map { ($0.from, $0.to) } ?? (.distantPast, .distantFuture)
+                    var answer = library.time(
+                        of: ids, about: timed.about, library.list(timed.kind.rawValue, days.0, days.1).groups, question)
+                    answer.looked = looked
+                    answer.lists = lists
+                    return answer
+                }
+            }
             // If it may not look up any more, Qwen can still write a lookup as its answer. Nobody may see that.
             if !library.isSending, said.contains("<tool_call>") || said.contains("<function=") {
                 guard !hasWrittenCall else { return nil }
@@ -1159,6 +1188,26 @@ func answerInSteps(
                         picked: items, grounds: items, read: question, looked: looked)
                 } else {
                     answer!.written[0].text = unsure(first, "Probably")
+                    // The yes itself is shown, and what it answers or what stood right before it: you see at once if it
+                    // was about something else.
+                    if !library.isSending, let yes = cited.first(where: { agrees($0.message.text) }) {
+                        let old = library.answeredBy(yes)
+                        let near = (old ?? library.rightBefore(yes)).flatMap {
+                            $0.message.isMine || !speaksToAI($0.message.text, inChat: true) ? $0 : nil
+                        }
+                        let all = [near, yes].compactMap { $0 }
+                        let items = all.map(messageEvidence)
+                        func who(_ one: Asked) -> String { one.message.isMine ? "you" : one.name }
+                        let note =
+                            "\(yes.message.isMine ? "You" : yes.name) wrote “\(quote(yes.message.text))”"
+                            + (near.map {
+                                (old == nil ? " right after" : " as a reply to") + (who($0) == who(yes) ? "" : " what \(who($0)) wrote:")
+                                    + " “\(quote($0.message.text))”"
+                            } ?? "") + "."
+                        answer!.written.insert(
+                            Written(text: note, messages: all.map(\.message.id), evidence: items.map(\.id)), at: 1)
+                        answer!.picked = items + answer!.picked.filter { one in !items.contains { $0.id == one.id } }
+                    }
                     answer!.headline = answer!.written.map(\.text).joined(separator: " ")
                 }
             }
@@ -1175,6 +1224,31 @@ func answerInSteps(
                     "\(one.message.isMine ? "You" : one.name) wrote to \(one.message.chat.map { "the group \($0)" } ?? (one.message.isMine ? one.name : "you")): “\(quote(one.message.text))”"
                 answer!.written = [Written(text: note, messages: [one.message.id], evidence: [messageEvidence(one).id])]
                 (answer!.headline, answer!.picked) = (note, [messageEvidence(one)])
+            }
+            // An old price from a chat, and a newer one on a page: both are told with their days, the newer one first.
+            if !library.isSending, let first = answer?.written.first, !told.contains(#/\bp\d+\b/#),
+                let new = library.newerPrice(
+                    question, said: first.text,
+                    cited: told.matches(of: #/\bm\d+\b/#).compactMap { library.message(String($0.0)) })
+            {
+                func day(_ date: Date) -> String { date.formatted(english.day().month(.wide)) }
+                let item = messageEvidence(new.old)
+                let lines = new.lines.map { "“\(unmarked($0))”" }.joined(separator: " and ")
+                let who = new.old.message.isMine ? "you" : new.old.name
+                answer!.written = [
+                    Written(
+                        text:
+                            "The page “\(unmarked(String(new.page.title.prefix(60))))” (\(new.page.text)) said \(lines) on \(day(new.date)).",
+                        messages: [], evidence: [new.page.id]),
+                    Written(
+                        text:
+                            "Before that, on \(day(new.old.message.date)), \(who) wrote “\(quote(new.old.message.text, 120))”.",
+                        messages: [new.old.message.id], evidence: [item.id]),
+                ]
+                answer!.headline = answer!.written.map(\.text).joined(separator: " ")
+                answer!.picked = [new.page, item]
+                answer!.grounds = [new.page, item]
+                rivals = []  // or the block below puts the old price first again
             }
             // It still believes the page: then both are told, and you decide. Claude has seen the messages, so its
             // answer stays above them.

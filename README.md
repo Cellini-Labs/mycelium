@@ -44,13 +44,14 @@ There is more: **Screen Time** counts the time for each app, site, video and doc
 
 | By itself | If you choose Claude or GPT |
 |:---|:---|
-| Everything is saved encrypted on your Mac. There is no account and no Mycelium server. An AI on your Mac writes the answers. | Answers get better, and your question goes to Anthropic or OpenAI with the saved text that fits it. The pictures themselves don't go. |
+| Everything is saved encrypted on your Mac. There is no account and no Mycelium server. An AI on your Mac writes the answers: Apple's, or the better [Qwen](#better-private-answers-qwen) if you download it. | Answers get better, and your question goes to Anthropic or OpenAI with the saved text that fits it. The pictures themselves don't go. |
 
 <details>
 <summary><b>Every way something can leave your Mac</b></summary>
 <br>
 
 - **Answers by Claude or GPT.** You choose who answers: an AI on your Mac, Claude by Anthropic or GPT by OpenAI. The online ones are off until you choose one and enter your own key, which its company bills you for. Your earlier questions and their answers can go along, but never from one company to the other. Chats, mail and talks with AI apps have their own switches, for each AI. Words that your Mac read from pictures go only with chats on. A page can quote a chat, and Mycelium knows only the common chat and mail apps. Under each answer you can read what was sent.
+- **The download of Qwen.** Only if you press **Download Qwen**. The file comes from huggingface.co, a website for AI models, and the servers it uses. They then see your internet address and that Mycelium asks. Nothing you saved is sent. Once Qwen is on your Mac, it works without internet.
 - **Topics by Claude.** A separate switch. It sends the title of new pages with their website or app, and a little of their text when the title says little. Chats go only if you include them.
 - **Another AI app.** You can let an app such as Claude or ChatGPT, under your own plan, read your history. What it reads goes to the company behind it. Chats and pictures each need their own yes, and it turns off when you quit.
 - **New versions.** The app you download asks at its second start whether it may look for a new version once a day. Until you say yes, it looks only when you choose **Check for Updates…** in the menu. Our website, cellinilabs.com, then sees your internet address, the name and version of the app, and your language. GitHub sees the same if you let the app download the new version. An app you build yourself asks GitHub instead, and only when you choose it.
@@ -68,7 +69,7 @@ There is more: **Screen Time** counts the time for each app, site, video and doc
 <tr><td><b>Mail</b></td><td>Apple Mail: the open mail with its sender, subject and date, and the list beside it.</td></tr>
 <tr><td><b>Passwords</b></td><td>Likely passwords, keys and card numbers are removed, but some can be missed. One that you make visible can end up in a picture. Pause it when it matters.</td></tr>
 <tr><td><b>Language</b></td><td>Questions, and dates found in chats, work in English.</td></tr>
-<tr><td><b>Without an online AI</b></td><td>Answers in sentences need Apple Intelligence. Summaries of a page need Claude, GPT, or <a href="recorder/README.md#a-stronger-ai">a larger model that you add yourself</a>.</td></tr>
+<tr><td><b>Without an online AI</b></td><td>Answers in sentences need Apple Intelligence or <a href="#better-private-answers-qwen">Qwen</a>. Summaries of a page need Qwen, Claude or GPT.</td></tr>
 <tr><td><b>Encryption</b></td><td>It protects a copied file. It does not protect against harmful software that already runs as you.</td></tr>
 <tr><td><b>macOS</b></td><td>Used on 27.0. From 27.3, macOS asks for each app that may be read, and that is not tested yet.</td></tr>
 </table>
@@ -90,6 +91,16 @@ The [manual](recorder/README.md) has everything else, and the known problems.
 
 [The install guide](docs/install.md) shows each step, how to check the file, and how to remove everything again.
 
+### Better private answers: Qwen
+
+Qwen is a free AI that runs on your Mac. It answers better than Apple's, and what you ask and saved never leaves the Mac. It is 6 GB, so it is not in the download above:
+
+1. In Mycelium, open **Settings > AI**.
+2. Under **On this Mac**, press **Download Qwen**.
+3. Wait. You can go on using Mycelium. If the download stops, press **Go On with the Download**.
+
+That is all: Qwen then answers by itself while **On this Mac** is chosen. It needs 8 GB of free space and, as we estimate, a Mac with 16 GB of memory. We tried it only on one with 24 GB. Its answers take longer, about 14 seconds on average on that Mac when we measured it before version 0.3. To get the space back, press **Delete Qwen…** in the same place.
+
 ## Build it yourself
 
 You need Apple's command line tools (`xcode-select --install`), not Xcode. There are no other packages to install.
@@ -98,7 +109,7 @@ You need Apple's command line tools (`xcode-select --install`), not Xcode. There
 ./recorder/build.sh
 ```
 
-This runs the tests and makes `recorder/Mycelium.app`. Add `check` to run only the tests.
+This runs the tests and makes `recorder/Mycelium.app`. Add `check` to run only the tests. To use Qwen in your own build, run `./recorder/llama.sh` once before. It gets the source of llama.cpp and makes the program that runs Qwen, which takes a few minutes.
 
 | Folder | What is in it |
 |:---|:---|
@@ -115,6 +126,6 @@ This runs the tests and makes `recorder/Mycelium.app`. Add `check` to run only t
 
 Mycelium's code is under the [MIT licence](LICENSE): you may use, change and share it, also in something you sell, as long as you keep the notice. The names and logos of Mycelium and Cellini Labs are not covered, so please give your own version another name and icon.
 
-The app you download contains [Sparkle](https://sparkle-project.org) for its updates. Everything else is our own code and Apple's frameworks. See [Third-party notices](docs/third-party.md).
+The app you download contains [Sparkle](https://sparkle-project.org) for its updates and [llama.cpp](https://github.com/ggml-org/llama.cpp), which runs Qwen. Everything else is our own code and Apple's frameworks. See [Third-party notices](docs/third-party.md).
 
 <sub>The people, chats and answers in the pictures and the film are made up. The header and the film are drawn, the other two pictures show the app. The page shown is from <a href="https://en.wikipedia.org/wiki/Mycelium">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), and <a href="docs/pictures/credits.md">all pages and photos are listed here</a>. Mac and macOS are trademarks of Apple Inc. The other names belong to their owners, and none of them is connected with this app.</sub>

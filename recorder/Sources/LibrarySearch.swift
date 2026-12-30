@@ -271,22 +271,31 @@ extension Library {
             }.joined(separator: "\n")
     }
 
+    /// What was written in the same chat right before it, not more than five minutes earlier.
+    func rightBefore(_ one: Asked) -> Asked? {
+        let chat = chat(of: one)  // the newest first
+        guard let place = chat.firstIndex(where: { $0.message.id == one.message.id }), place + 1 < chat.count,
+            one.message.date.timeIntervalSince(chat[place + 1].message.date) < 300
+        else { return nil }
+        return chat[place + 1]
+    }
+
+    /// The older message that a reply answers, if it is saved.
+    func answeredBy(_ one: Asked) -> Asked? {
+        answers[one.message.id].flatMap { id in messages.first { $0.message.id == id } }
+    }
+
     /// "yes im in" right after "so the hike": a yes that has the plan of the question in it, in what it answers or in
     /// the line right before it.
     /// "I want to do it with you" with none of these can be about anything.
     func isYes(_ one: Asked, to asked: String) -> Bool {
         let names = Set(
-            people.flatMap {
+            people.filter { !$0.isGroup }.flatMap {
                 ([$0.name] + $0.otherNames).flatMap { $0.lowercased().split { !$0.isLetter }.map(String.init) }
             })
         let topic = Set(whatItIsAbout(asked).filter { !names.contains($0) && !planWords.contains($0) }.map(Self.stem))
-        let chat = chat(of: one)  // the newest first
         guard agrees(one.message.text) else { return false }
-        let old = answers[one.message.id].flatMap { id in messages.first { $0.message.id == id } }
-        let before = chat.firstIndex { $0.message.id == one.message.id }.flatMap {
-            $0 + 1 < chat.count ? chat[$0 + 1] : nil
-        }.flatMap { one.message.date.timeIntervalSince($0.message.date) < 300 ? $0 : nil }
-        return [one, old, before].contains { near in
+        return [one, answeredBy(one), rightBefore(one)].contains { near in
             guard let near else { return false }
             let text = clean(near.message.text).lowercased()
             return topic.contains { find($0, in: text) != nil }

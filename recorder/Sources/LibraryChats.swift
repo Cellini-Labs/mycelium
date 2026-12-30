@@ -164,6 +164,89 @@ extension Library {
             .sorted { $0.offset < $1.offset }.map(\.element.one)
     }
 
+    /// A price on a page that was open after somebody wrote another one: "a hall ticket is 20 euros" on the 15th, and 25
+    /// on the page of the hall on the 26th. Only the newest such page, and only lines that have every word of the
+    /// question themselves: on the page of the hall tickets, parking has a price too.
+    /// `said` is what the model answered, and `cited` are its messages. The old price has to be in both.
+    /// shortcut: prices only. For days, what a friend wrote about their own party counts more than any page.
+    func newerPrice(_ question: Question, said: String, cited: [Asked]) -> (
+        lines: [String], page: Evidence, date: Date, old: Asked
+    )? {
+        // What somebody sells has no page, and a question with two parts would lose one of them.
+        guard question.people.isEmpty, question.choices.isEmpty,
+            has("\\b(how much (is|are|does|do|for)|(price|cost) (of|for))\\b", question.text),
+            !has(
+                "\\b(i|we|my|our|me|owe|paid|his|hers?|their|theirs|your|yours|and|or|when|where|who|why|which)\\b|,|\\?.*\\w|(?<!\\b(what|how|it|that))['’]s\\b",
+                question.text)
+        else { return nil }
+        /// "1,200" and "1200" are one amount, and so are "20" and "20.00".
+        func amounts(_ text: String) -> Set<String> {
+            let text = text.replacingOccurrences(
+                of: "(?<=\\d)[.,\u{a0}\u{202f}](?=\\d{3}(\\D|$))", with: "", options: .regularExpression)
+            return Set(
+                text.matches(of: #/\d+(?:[.,]\d+)*/#).map {
+                    String($0.0).replacingOccurrences(of: "[.,]0?0$", with: "", options: .regularExpression)
+                })
+        }
+        let words = question.topic.filter { !has("^(costs?|prices?|much|pay|euros?|dollars?)$", $0) }
+        let told = amounts(said).subtracting(words)  // the 17 of "nova phone 17" is no price
+        guard words.count > 1,
+            let old = cited.filter({ !amounts($0.message.text).isDisjoint(with: told) }).max(by: {
+                $0.message.date < $1.message.date
+            })
+        else { return nil }
+        let before = amounts(old.message.text).intersection(told)
+        let price =
+            "[$€£฿¥₹] ?\\d+([.,]\\d+)*|\\d+([.,]\\d+)* ?([$€£฿¥₹]|(eur|euros?|usd|dollars?|baht|thb|pounds?|gbp|kr|sek|nok|dkk|inr|rupees?|yen)\\b)"
+        func hasAll(_ text: String) -> Bool {
+            words.allSatisfy { word in
+                // The 17 of "nova phone 17" is no other number, and "xl" no part of a word.
+                let isWhole = word.count < 4 || word.contains(where: \.isNumber)
+                guard word.utf8.allSatisfy({ $0 < 128 }) else { return find(word, in: text) != nil }
+                return has(
+                    "\\b" + NSRegularExpression.escapedPattern(for: isWhole ? word : Self.stem(word)) + (isWhole ? "\\b" : ""),
+                    text)
+            }
+        }
+        var best: (lines: [String], id: String, date: Date)?
+        for (index, thing) in things.enumerated() where thing.picture == nil && !thing.isAIChat {
+            guard let page = thing.page, page.isWeb, !page.isBeside, !speaksToAI(thing.name) else { continue }
+            // The newest look with a price counts, and not an older one of the same page.
+            for moment in page.moments where moment.capture.date > max(old.message.date, best?.date ?? .distantPast) {
+                // Hiding secrets is slow, and most pages have none of the words.
+                guard hasAll(moment.capture.text) else { continue }
+                let lines = hideSecrets(moment.capture.text).split(separator: "\n")
+                var found: [String] = []
+                for place in lines.indices {
+                    let line = lines[place], text = String(line)
+                    guard line.count < 120,
+                        hasAll(
+                            text.replacingOccurrences(
+                                of: price, with: " ", options: [.regularExpression, .caseInsensitive])),
+                        !speaksToAI(line), !isHeld(line, thing)
+                    else { continue }
+                    if has(price, text) {
+                        found.append(text)
+                    } else if place + 1 < lines.endIndex, case let next = String(lines[place + 1]), next.count < 20,
+                        has("^\\W*(\(price))\\W*$", next)
+                    {
+                        found.append("\(text): \(next)")  // it often stands alone on the next line
+                    }
+                }
+                if !found.isEmpty { best = (found, "p\(index)", moment.capture.date) }
+            }
+        }
+        guard let best, let page = evidence(best.id) else { return nil }
+        var lines: [String] = []
+        for line in best.lines where !lines.contains(line) { lines.append(line) }
+        // It still has the old price, also as "1 200 kr". And of many prices nobody knows which one is meant.
+        let isSame = lines.contains { line in
+            let joined = line.replacingOccurrences(of: "(?<=\\d) (?=\\d{3}\\b)", with: "", options: .regularExpression)
+            return !amounts(line).union(amounts(joined)).isDisjoint(with: before)
+        }
+        return isSame || lines.count > 3 ? nil : (lines, page, best.date, old)
+    }
+
     /// If a message says another number or day than an answer about the same thing. Nearly all words of the question
     /// have to be in it, because "the school party is on the 3rd" does not say when the school holiday ends.
     func disagrees(_ one: Asked, with answer: String, _ question: Question) -> Bool {

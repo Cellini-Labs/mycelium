@@ -1,14 +1,16 @@
 // Qwen.swift: runs Qwen3.5 9B on this Mac for the Ask screen, if it is here. Without it, Apple's model answers.
 //
-// llama-server is a separate program inside Mycelium.app. It gets the questions through a private socket file in a
+// llama-server is a separate program inside Mycelium.app, made by llama.sh. It gets the questions through a private socket file in a
 // folder that only your Mac user can open. It is started offline, saves nothing, and stops together with this app.
 
 import Foundation
 
 actor Qwen {
-    static let shared = Qwen()
+    static let shared = Qwen { isReady in
+        await MainActor.run { QwenDownload.shared.didNotStart = !isReady }  // so that Settings can say it
+    }
 
-    /// See "A stronger AI" in the README.
+    /// QwenDownload.swift puts it here.
     static let model = URL.applicationSupportDirectory.appending(path: "Mycelium/qwen3.5-9b.gguf")
     static let program = Bundle.main.bundleURL.appending(path: "Contents/Helpers/llama-server")
 
@@ -17,20 +19,31 @@ actor Qwen {
     }
 
     private let model: URL, program: URL, socket: URL
+    private let tell: @Sendable (Bool) async -> Void
     private var process: Process?
     private var starting: Task<Bool, Never>?
 
     init(
         model: URL = Qwen.model, program: URL = Qwen.program,
-        socket: URL = socketFile.deletingLastPathComponent().appending(path: "qwen.sock")
+        socket: URL = socketFile.deletingLastPathComponent().appending(path: "qwen.sock"),
+        tell: @escaping @Sendable (Bool) async -> Void = { _ in }
     ) {
-        (self.model, self.program, self.socket) = (model, program, socket)
+        (self.model, self.program, self.socket, self.tell) = (model, program, socket, tell)
     }
 
     /// Stops the server when its own input closes, which happens however this app ends. It also ends when the server
     /// ends, so that `start` sees a crash and starts a new one.
     static let keeper =
         #""$0" "$@" </dev/null & server=$!; exec 3<&0; { read -r _ <&3; kill $server; } 2>/dev/null & reader=$!; wait $server; kill $reader 2>/dev/null"#
+
+    /// All that llama-server gets of the settings around it. It would also read the options in LLAMA_ARG_ variables and in
+    /// ~/.config/llama, which belong to somebody who uses llama.cpp without Mycelium. /var/empty is always empty.
+    static var surroundings: [String: String] {
+        [
+            "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(), "PATH": "/usr/bin:/bin",
+            "XDG_CONFIG_HOME": "/var/empty",
+        ]
+    }
 
     /// True when it can answer. The first time takes some seconds, because the model has to be read from the disk.
     func start() async -> Bool {
@@ -44,6 +57,7 @@ actor Qwen {
         let isReady = await task.value
         starting = nil
         if !isReady { stop() }
+        await tell(isReady)
         return isReady
     }
 
@@ -57,6 +71,7 @@ actor Qwen {
             "--model", model.path, "--host", socket.path, "--offline", "--no-ui", "--log-disable", "--parallel", "1",
             "--ctx-size", "16384", "--reasoning", "off", "--sleep-idle-seconds", "300",
         ]  // then it gives the memory back
+        process.environment = Self.surroundings
         (process.standardInput, process.standardOutput, process.standardError) = (
             input, FileHandle.nullDevice, FileHandle.nullDevice
         )

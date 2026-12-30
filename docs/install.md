@@ -44,11 +44,14 @@ Press **Start Recording**. A red dot in the menu bar shows that it is saving. **
 
 To check that private windows are left out, open one in Chrome. The menu then says "Not saved: private window".
 
-**Better answers (optional):** in Settings, under **AI**, you can choose Claude or GPT with your own key. It then answers online. Read there what it sends.
+**Better answers (optional):** in **Settings > AI** you have two ways.
+
+- **Qwen, private and free.** Press **Download Qwen** under **On this Mac**. It is 6 GB, and you can go on using Mycelium meanwhile. If the download stops, press **Go On with the Download**. When it is done, Qwen answers by itself, also without internet. It needs 8 GB of free space and, as we estimate, a Mac with 16 GB of memory. We tried it only on one with 24 GB. The file comes from huggingface.co and the servers it uses, which see your internet address. Nothing you saved is sent.
+- **Claude or GPT,** with your own key. They answer online. Read there what they get.
 
 ## Update
 
-Mycelium tells you when there is a new version, if you allowed it to look, or choose **Check for Updates…** in the menu. Choose **Install Update**, and then when to restart. If you quit after the download, it is installed then. What you saved stays.
+Mycelium tells you when there is a new version, if you allowed it to look, or choose **Check for Updates…** in the menu. Choose **Install Update**, and then when to restart. If you quit after the new version was downloaded, it is installed then. What you saved stays.
 
 Until Apple checks these versions, macOS treats each one as a new app. After an update it wants both permissions again, and asks for your Mac password to open the saved data: choose **Always Allow**. If a permission is on but does not work, remove Mycelium from that list with the minus button and add it again.
 
@@ -58,9 +61,10 @@ If it says that macOS did not give out the key, quit, open Mycelium again and ch
 
 ## Remove it
 
-1. In Settings, under **Storage**, choose **Delete All Data…**. This deletes what was saved, and its key.
-2. In Settings, under **Recording**, turn off **Open Mycelium when you log in**, if it is on.
-3. Quit Mycelium from the menu bar, and move it from Applications to the Trash.
+1. If you downloaded Qwen, press **Delete Qwen…** in **Settings > AI**. This frees 6 GB.
+2. In Settings, under **Storage**, choose **Delete All Data…**. This deletes what was saved, and its key.
+3. In Settings, under **Recording**, turn off **Open Mycelium when you log in**, if it is on.
+4. Quit Mycelium from the menu bar, and move it from Applications to the Trash.
 
 ## If something does not work
 
@@ -70,5 +74,8 @@ If it says that macOS did not give out the key, quit, open Mycelium again and ch
 | You can't use this version of the application | It needs macOS 26 or later, and Apple silicon |
 | Nothing is saved | Look at the menu bar. It says why, such as "Paused" or a missing permission |
 | A page from Safari is missing | Only Chrome and Brave are read |
-| Answers are short or only quote messages | Turn on Apple Intelligence in System Settings, or choose Claude or GPT in Mycelium |
+| Answers are short or only quote messages | Download Qwen in Settings > AI, turn on Apple Intelligence in System Settings, or choose Claude or GPT in Mycelium |
+| Settings says that Qwen did not start | Press **Try Again** there, or restart the Mac. Until then Apple's AI answers, if it is on |
+| Download Qwen is not there | Mycelium offers Qwen only on a Mac with 16 GB of memory or more. To see yours, open the Apple menu and choose **About This Mac** |
+| The download of Qwen says that something else arrived | The Wi-Fi may want you to sign in first. Open any website, sign in, and try again |
 | macOS asks for "Recorder database key" | That is Mycelium's key for the saved data. It was first called Recorder |

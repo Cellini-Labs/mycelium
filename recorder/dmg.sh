@@ -21,7 +21,8 @@ work=build/dmg
 rm -rf $work
 mkdir -p $work/source $work/volume
 ./sparkle.sh
-sparkle=build/sparkle
+./llama.sh
+sparkle=build/sparkle llama=build/llama
 # Only what is in the commit, so that nothing unsaved gets in.
 git -C .. archive $commit recorder/Sources recorder/Info.plist recorder/Icon recorder/Introduction | tar x -C $work/source
 source=$work/source/recorder
@@ -30,7 +31,7 @@ read_plist() { plutil -extract $1 raw $source/Info.plist }
 name=$(read_plist CFBundleName) version=$(read_plist CFBundleShortVersionString) program=$(read_plist CFBundleExecutable)
 read_plist SUPublicEDKey > /dev/null || { echo "Stopped: Info.plist has no SUPublicEDKey, so this app could never be updated. See docs/releasing.md."; exit 1; }
 app=$work/$name.app helpers=$app/Contents/MacOS
-mkdir -p $helpers $app/Contents/Resources
+mkdir -p $helpers $app/Contents/Helpers $app/Contents/Resources
 swiftc -O -I $sparkle/include/Sparkle -Xcc -I$sparkle/include -L $sparkle -lSparkle -Xlinker -ObjC -framework WebKit -framework SystemConfiguration -target arm64-apple-macos$(read_plist LSMinimumSystemVersion) -parse-as-library $source/Sources/*.swift -o $app/Contents/MacOS/$program
 # The two programs that swap the app after it has quit, and the windows. Sparkle looks for them here.
 ditto $sparkle/release/Sparkle.framework/Versions/B/Autoupdate $helpers/Autoupdate
@@ -40,11 +41,13 @@ strip -x $app/Contents/MacOS/$program
 cp $source/Info.plist $app/Contents/Info.plist
 cp $source/Icon/*.icns $source/Icon/*.svg $source/Introduction/Introduction.mp4 $app/Contents/Resources/
 cp $sparkle/release/LICENSE $app/Contents/Resources/Sparkle-LICENSE
+# What runs Qwen. Qwen itself, 6 GB, is not in here: Mycelium downloads it if you press the button in Settings > AI.
+cp $llama/llama-server $app/Contents/Helpers/llama-server
+cp $llama/llama.cpp-LICENSES $app/Contents/Resources/llama.cpp-LICENSES
 # The time of the commit. It never goes down, also if the history starts anew, as the number of commits would. Or nobody would get updates.
 plutil -replace CFBundleVersion -string $(TZ=UTC git log -1 --date=format-local:%Y%m%d.%H%M --format=%cd $commit) $app/Contents/Info.plist
 plutil -replace CFBundleIdentifier -string $APP_ID $app/Contents/Info.plist
 plutil -insert SourceCommit -string $commit $app/Contents/Info.plist
-# Qwen and its program are left out on purpose: Apple's model or Claude answers instead, and nobody else's code has to be shipped.
 
 developer=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
 if [[ -n $developer ]]; then
@@ -56,11 +59,11 @@ else
     sign=(codesign --force --options runtime --sign -)
 fi
 # From the inside out.
-for part in $helpers/Autoupdate $helpers/Updater.app $app; do $sign $part; done
+for part in $app/Contents/Helpers/llama-server $helpers/Autoupdate $helpers/Updater.app $app; do $sign $part; done
 codesign --verify --strict --deep $app
 
 file=build/$name-$version.dmg
-hdiutil create -quiet -size 60m -fs HFS+ -volname $name $work/draft.dmg
+hdiutil create -quiet -size 100m -fs HFS+ -volname $name $work/draft.dmg
 hdiutil attach -quiet -nobrowse -noautoopen -mountpoint $work/volume $work/draft.dmg
 trap 'hdiutil detach -quiet -force $work/volume 2>/dev/null || true' EXIT
 ditto $app $work/volume/$name.app
