@@ -522,19 +522,27 @@ func answerInSteps(
     let timed =
         library.isSending || !question.people.isEmpty
         ? nil : askedTime(question, places: Array(Set(library.timed.map(\.placeName) + library.things.map(\.place))))
-    if let timed {
-        var arguments = ["what": timed.kind.rawValue]
+    let music = library.isSending ? nil : askedMusic(question).map { library.music(on: $0, question) }
+    // Qwen only says which ones are meant. What they are called, when and how long they were open is written by code.
+    let hasMusic = music?.groups.isEmpty == false
+    if let what = hasMusic ? Listed.music : timed?.kind {
+        var arguments = ["what": what.rawValue]
+        if let site = music?.site, !site.isEmpty { arguments["site"] = site }
         if let period = question.period {
             arguments["from"] = String(writeTime(period.from).prefix(10))
             arguments["to"] = String(writeTime(min(period.to, now + 60) - 1).prefix(10))
         }
         let days = question.period.map { ($0.from, $0.to) } ?? (.distantPast, .distantFuture)
-        let isLong = library.list(timed.kind.rawValue, days.0, days.1).groups.reduce(0) { $0 + $1.lines.count } > 60
+        let groups = hasMusic ? music!.groups : library.list(what.rawValue, days.0, days.1).groups
+        let isLong = groups.reduce(0) { $0 + $1.lines.count } > 60
         await lookUpNow(
             [own("list", arguments)] + (isLong ? [own("list", arguments.merging(["part": "2"]) { $1 })] : []), isLast: true)
         goesOn(
             "",
-            "Which of these are about “\(timed.about)”? Judge by what you know of the titles, also if the word itself is not in them. Do not add up any times, that is done for you. Write “Answer:” and only their ids, such as (p3, p7). If none is about it, write “Answer: none”."
+            (hasMusic
+                ? "Which of these are what “\(question.text)” asks for? Judge by what you know of the titles: “Ana Vale - Blue Hour” is a song or an album, and a talk, a lesson or news is not."
+                : "Which of these are about “\(timed!.about)”? Judge by what you know of the titles, also if the word itself is not in them. Do not add up any times, that is done for you.")
+                + " Write “Answer:” and only their ids, such as (p3, p7). If none is\(hasMusic ? "" : " about it"), write “Answer: none”."
         )
     } else if let talked {
         await lookUpNow([own("chat", ["name": talked.name, "about": talked.about])], isLast: false)
@@ -746,6 +754,15 @@ func answerInSteps(
                     let days = question.period.map { ($0.from, $0.to) } ?? (.distantPast, .distantFuture)
                     var answer = library.time(
                         of: ids, about: timed.about, library.list(timed.kind.rawValue, days.0, days.1).groups, question)
+                    answer.looked = looked
+                    answer.lists = lists
+                    return answer
+                }
+            }
+            if let music, hasMusic, let part = said.components(separatedBy: "Answer:").dropFirst().last {
+                let ids = Set(part.matches(of: #/\bp\d+\b/#).map { String($0.0) })
+                if !ids.isEmpty || part.range(of: "\\bnone\\b", options: [.regularExpression, .caseInsensitive]) != nil {
+                    var answer = library.music(ids, music, question)
                     answer.looked = looked
                     answer.lists = lists
                     return answer
@@ -1088,12 +1105,16 @@ func answerInSteps(
                     || asksForList(question.text) != nil && !isFew && !(saysList == false && asksForOne(question.text))
                 if isCounted || isAsked || saysList ?? !(isFew || asksForOne(question.text)) {
                     // The list is the proof, and it is shown whole and at once.
-                    (answer!.groups, answer!.picked, answer!.lookedAt) = (listed, [], [])
+                    let (named, left) = library.named(
+                        in: told, given: given,
+                        shown: isSameList ? Set(earlier.last!.groups.flatMap(\.items).map(\.id)) : [], of: listed)
+                    (answer!.groups, answer!.picked, answer!.lookedAt) = (named, [], [])
                     (answer!.lists, answer!.isList) = (lists, isAsked || saysList == true)
                     answer!.listNote =
                         "This list can be incomplete. Posts that you scrolled past in a feed are not in it, and what was open for only some seconds can be missing. Of Mac apps, only the title of the window is known."
                         + (listed.contains { $0.name == seenName && $0.items.count >= mostSeen }
                             ? " Of titles that were only seen on a page, it stops at \(mostSeen)." : "")
+                        + (left > 0 ? " \(left) more that may be of another kind \(left == 1 ? "is" : "are") left out." : "")
                 }
             }
             // How it took a loose question, if every name in that is known.

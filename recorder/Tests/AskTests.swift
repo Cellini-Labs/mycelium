@@ -366,6 +366,147 @@ func testCounting() async throws {
     }
 }
 
+/// Songs are found among the opened videos, and a list of videos has no page that was only open while one played.
+func testMusic() async throws {
+    let now = readTime("2026-12-26T21:00")!
+    let store = newStore()
+    var visits: [Visit] = []
+    for (minutes, title, url) in [
+        (50.0, "Velvet Harbour - Low Tide", "https://www.youtube.com/watch?v=tide0000001"),
+        (40, "Compilers Just Got a New Language", "https://www.youtube.com/watch?v=drift000001"),
+        (30, "Lantern for Mac", "https://lantern.example/mac"), (25, "Old Boat, a film", "https://filmhus.example/boat"),
+        (20, "Harbour Nights", "https://www.netflix.com/watch/8001"),
+        (4000, "Oslo Rain - Paper Boats", "https://www.youtube.com/watch?v=boats000001"),
+    ] {
+        visits.append(
+            Visit(
+                app: FrontApp(pid: 1, bundleID: "com.google.Chrome", name: "Google Chrome"), title: title, url: url,
+                seconds: 60, playing: true, now: now - minutes * 60)!)
+    }
+    // The saved page that says nothing about which one was played.
+    try store.save(
+        Capture(
+            date: now - 3600, app: "Google Chrome", bundleID: "com.google.Chrome",
+            title: "ember - YouTube - Google Chrome - Alex", url: "https://www.youtube.com/results?search_query=ember",
+            text: "ember song\nThe Tin Kites - Ember\nJuno Park - Ember", fromPicture: false), image: nil)
+    _ = try store.save(ScreenDay(day: "2026-12-26"), visits: visits.sorted { $0.start < $1.start })
+    while try store.organise() {}
+    let memory = try store.people()
+    /// The model names what has one of these words in its title.
+    func ask(_ text: String, names: [String]?, _ says: String = "", ids fixed: String? = nil, earlier: [Answer] = [])
+        async throws -> (Answer, Int)
+    {
+        let steps = Mutex(0)
+        let answer = try await reply(
+            to: text, earlier: earlier, store: store, memory: memory, blocked: [], think: { _, _, _ in nil },
+            step: { request in
+                let count = steps.withLock { count in
+                    count += 1
+                    return count
+                }
+                guard let names else { return nil }
+                let sent = String(decoding: request, as: UTF8.self)
+                if !sent.contains(" in all: ") {
+                    return count > 3 ? nil
+                        : Data(
+                            #"{"content":"","tool_calls":[{"id":"l","type":"function","function":{"name":"list","arguments":"{\"what\":\"videos\",\"from\":\"2026-12-26\",\"to\":\"2026-12-26\"}"}}]}"#
+                                .utf8)
+                }
+                let ids = sent.matches(of: #/\[(p\d+)\] “([^”]*)”/#).filter { one in names.contains { one.2.contains($0) } }
+                    .map { String($0.1) }
+                let list = fixed ?? (ids.isEmpty ? "none" : "\(says)(\(ids.joined(separator: ", ")))")
+                return try? JSONSerialization.data(withJSONObject: ["content": "Notes: x\nAnswer: \(list)"])
+            }, isStrong: true, now: now)
+        return (answer, steps.withLock { $0 })
+    }
+
+    func titles(_ answer: Answer) -> [String] { answer.groups.flatMap(\.items).map(\.title) }
+    let (song, steps) = try await ask("what song did i listen to on youtube", names: ["Low Tide", "Paper"])
+    check(
+        song.headline.hasPrefix("You opened “Velvet Harbour - Low Tide” (") && song.headline.contains("” (youtube.com, 24 Dec")
+            && titles(song) == ["Velvet Harbour - Low Tide", "Oslo Rain - Paper Boats"] && steps == 1,
+        "songs are found among the videos: \(song.headline) \(titles(song)), \(steps) steps")
+    let (today, _) = try await ask("what music did i listen to today", names: ["Low Tide", "Paper"])
+    check(titles(today) == ["Velvet Harbour - Low Tide"], "only of that day: \(today.headline)")
+    let (none, _) = try await ask("what song did i listen to on youtube", names: ["Nothing"])
+    check(
+        none.headline == "None of what was open looks like that by its title." && titles(none).count == 3,
+        "none of them, and what was open stands under it: \(none.headline) \(titles(none))")
+    let (without, _) = try await ask("what song did i listen to on youtube", names: nil)
+    check(
+        without.headline == "These were open. I can't tell which of the videos are music." && without.isByRules && titles(without).count == 3
+            && without.notes.contains { $0.contains("simpler way") },
+        "without an answer of the model, what was open: \(without.headline) \(titles(without))")
+    let (videos, _) = try await ask(
+        "what videos did i watch today", names: ["Low Tide", "Compilers"], "You watched Low Tide and Compilers ")
+    check(
+        videos.isList && titles(videos) == ["Harbour Nights", "Compilers Just Got a New Language", "Velvet Harbour - Low Tide"]
+            && videos.listNote.contains("2 more that may be"),
+        "only videos are in the list of videos: \(titles(videos)) \(videos.listNote)")
+    let (film, _) = try await ask(
+        "what videos did i watch today", names: ["Low Tide", "Compilers", "Old Boat"], "You watched three videos ")
+    check(titles(film).count == 4 && titles(film).contains("Old Boat, a film"), "and a film that was named: \(titles(film))")
+    let (odd, _) = try await ask("what song did i listen to on youtube", names: [], ids: "(p998)")
+    check(odd.headline.hasPrefix("These were open.") && titles(odd).count == 3, "a number that is not there: \(odd.headline)")
+    let (other, _) = try await ask("what song did i listen to on spotify", names: ["Low Tide"])
+    check(
+        other.headline.hasPrefix("Nothing that can be music was open on Spotify. Elsewhere you opened “Velvet Harbour - Low Tide” ("),
+        "another site is said: \(other.headline)")
+    let (car, _) = try await ask("what song did i listen to in class", names: ["Low Tide"])
+    check(car.headline.hasPrefix("You opened “Velvet"), "a class is no site: \(car.headline)")
+    let (again, _) = try await ask("give me in list", names: [], ids: "Here they are.", earlier: [song])
+    check(titles(again) == titles(song), "the same songs as a list: \(titles(again)) \(again.headline)")
+    // What the AI never got is not left out.
+    let library = try Library(store: store, memory: memory, blocked: [], now: now)
+    let listed = library.list("videos", .distantPast, .distantFuture).groups.map(\.group)
+    let unseen = library.named(in: "", given: [], shown: [], of: listed)
+    check(
+        unseen.left == 0 && unseen.groups.map(\.items.count) == listed.map(\.items.count),
+        "what it was not given stays: \(unseen.groups.map(\.name))")
+    // Both lists in one answer have the same videos.
+    let both = listed + library.list("music", .distantPast, .distantFuture).groups.map(\.group)
+    let given = [lookUp("list", ["what": "videos"], in: library), lookUp("list", ["what": "music"], in: library)]
+    let low = library.things.firstIndex { $0.name.contains("Low Tide") }!
+    for told in ["", "(p\(low))"] {
+        let (groups, left) = library.named(in: told, given: given, shown: [], of: both)
+        let ids = groups.flatMap(\.items).map(\.id)
+        check(
+            Set(ids).count == ids.count && ids.count == 4 && left == 2
+                && groups.map(\.seconds) == [listed[0].seconds],
+            "each once, also from two lists: \(groups.map { "\($0.name) \($0.items.count)" }) \(left)")
+    }
+    // A link that somebody sent was not open.
+    try store.save(
+        Capture(
+            date: now - 60, app: "WhatsApp", bundleID: "net.whatsapp.WhatsApp", title: "WhatsApp", url: nil,
+            text: "Messages in chat with Bo Lund\nmessage, https://open.spotify.com/track/4abc, 26 December at 10:05, Received from Bo Lund",
+            fromPicture: false), image: nil)
+    while try store.organise() {}
+    let sent = try Library(store: store, memory: store.people(), blocked: [], now: now)
+    check(
+        sent.list("music", on: "spotify", .distantPast, .distantFuture).groups.map(\.group.name) == [sentName],
+        "the link is in the list")
+    let (link, _) = try await ask("what song did i listen to on spotify", names: ["Low Tide"])
+    check(
+        link.headline.hasPrefix("Nothing that can be music was open on Spotify. Elsewhere you opened “Velvet"),
+        "a sent link was not listened to: \(link.headline)")
+    let (bare, _) = try await ask("what song did i listen to on spotify", names: nil)
+    check(
+        bare.headline.hasPrefix("Nothing that can be music was open on Spotify. These were open.") && titles(bare).count == 3,
+        "nor without an answer: \(bare.headline) \(titles(bare))")
+    for (text, site) in [
+        ("what playlist should i play", nil), ("what song do i play for the concert", nil),
+        ("what song did i listen to on youtube", "youtube"), ("whats the song i was listening to yesterday", ""),
+        ("which songs did i play on monday", ""), ("what have i been listening to", ""), ("what did i listen to today", ""),
+        ("did i listen to low tide", nil), ("why did i listen to that song", nil),
+        ("what did the podcast i listened to say", nil), ("what song did i listen to the most", nil),
+        ("what games did i play", nil), ("what song did mara send me", nil), ("how long did i listen to music", nil),
+    ] as [(String, String?)] {
+        let found = askedMusic(readQuestion(text, people: [], now: now))
+        check(found == site, "asks for music or not: \(text) → \(String(describing: found))")
+    }
+}
+
 /// A price from an old message, and a newer one on a page.
 func testNewerPrice() async throws {
     let now = readTime("2026-12-26T21:00")!

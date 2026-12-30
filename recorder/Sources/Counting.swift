@@ -102,7 +102,88 @@ func askedTime(_ question: Question, places: [String]) -> (kind: Listed, about: 
     return (isWatched ? .videos : .everything, words.joined(separator: " "))
 }
 
+/// "What song did I listen to on YouTube": what was open says it, and an AI knows from the titles which of it is music.
+/// Gives the site that was named, or "". Nil for "why" and the like, for what somebody else sent, and for "the most": that is more than which ones.
+func askedMusic(_ question: Question) -> String? {
+    let text = question.text.lowercased().replacingOccurrences(of: "’", with: "'")
+    let days = "^((mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december|repeat)$"
+    guard question.people.isEmpty, question.choices.isEmpty,
+        has("\\b(i|i've|im|i'm)\\b", text), has("\\b(listen|play|hear)(ed|ing)?\\b|\\bheard\\b", text),
+        has("\\b(songs?|music|tracks?|tunes?|podcasts?|albums?|playlists?)\\b|\\blisten(ed|ing)? to\\b", text),
+        !has("^\\W*((and|so|but|hey|yo|ok|bro) )*(did|do|have|had|was|were|am|is|can|could|should)\\b", text),
+        !has(unclear + "|\\b(how|why|when|where|who|whose|most|longest|first|should|could|would|will|shall|want|need|for|sent|send|recommend\\w*|told|say|says|said|about|like|game|instrument|guitar|piano)\\b", text)
+    else { return nil }
+    let site = text.matches(of: #/\b(?:on|in|from) ([a-z]{4,})\b/#).map { String($0.1) }.first { !has(days, $0) }
+    return site ?? ""
+}
+
 extension Library {
+    /// The songs that the model named, the newest first. Without a model (`ids` is nil), what can be one.
+    func music(
+        _ ids: Set<String>?, _ open: (site: String, missing: String?, groups: [(group: AnswerGroup, lines: [String])]),
+        _ question: Question
+    ) -> Answer {
+        let groups = open.groups
+        let some = groups.flatMap { one in
+            zip(one.group.items, one.lines).filter { line in ids?.contains { line.1.hasPrefix("[\($0)]") } == true }
+                .map(\.0)
+        }.sorted { $0.date > $1.date }
+        var answer = Answer(question: question.text, read: question)
+        // It can also name what is not in the list, and then nothing is known.
+        let isUnknown = some.isEmpty && ids?.isEmpty != true
+        let missing = open.missing.map { "Nothing that can be music was open on \($0). " } ?? ""
+        if some.isEmpty {
+            let isSure = !groups.contains { $0.group.name == videoName }
+            answer.headline =
+                missing
+                + (!isUnknown
+                    ? "None of what was open looks like that by its title."
+                    : isSure
+                        ? "This is what was open on music sites and in music apps."
+                        : "These were open. I can't tell which of the videos are music.")
+            answer.isByRules = isUnknown
+            answer.groups = groups.map(\.group)
+        } else {
+            let names = some.prefix(3).map {
+                "“\(unmarked(String($0.title.prefix(80))))” (\($0.text), \($0.when))"
+            }
+            let rest = some.count - names.count
+            answer.headline =
+                missing + (missing.isEmpty ? "You opened " : "Elsewhere you opened ")
+                + (rest > 0 || names.count == 1
+                    ? names.joined(separator: ", ") + (rest > 0 ? ", and \(rest) more" : "")
+                    : names.dropLast().joined(separator: ", ") + " and " + names.last!) + "."
+            answer.groups = [
+                AnswerGroup(
+                    name: "Opened", symbol: "play.rectangle", items: some, seconds: some.reduce(0) { $0 + $1.seconds })
+            ]
+            answer.details = ["Which of them are music was judged by their titles."]
+        }
+        answer.written = [Written(text: answer.headline, messages: [], evidence: some.prefix(20).map(\.id))]
+        let count = groups.reduce(0) { $0 + $1.lines.count }
+        if !isUnknown, count > 120 {
+            answer.notes = ["Only the first 120 of \(count) things that were open were looked at, so there can be more."]
+        }
+        return answer
+    }
+
+    /// Everything that can be music. If nothing was open on the site that was named (`missing`), on all of them.
+    func music(on site: String, _ question: Question)
+        -> (site: String, missing: String?, groups: [(group: AnswerGroup, lines: [String])]) {
+        let days = question.period.map { ($0.from, $0.to) } ?? (.distantPast, .distantFuture)
+        // A link that somebody sent was not open.
+        func open(_ site: String) -> [(group: AnswerGroup, lines: [String])] {
+            list("music", on: site, days.0, days.1).groups.filter { ![sentName, seenName].contains($0.group.name) }
+        }
+        let here = site.isEmpty ? [] : open(site)
+        guard here.isEmpty else { return (site, nil, here) }
+        // "In class" and "from Drake" are no sites.
+        let isSite =
+            Place(key: site + ".com", name: "").category != .other
+            || things.contains { $0.key.lowercased().split { !$0.isLetter && !$0.isNumber }.contains(Substring(site)) }
+        return ("", isSite ? site == "youtube" ? "YouTube" : site.capitalized : nil, open(""))
+    }
+
     /// Counts whole words: "later" is not "late", and "loves" and "loved" are "love".
     func countedMessages(_ asked: AskedCount, _ question: Question) -> Answer? {
         let own = Set(question.people.flatMap { $0.accounts.map(\.id) })

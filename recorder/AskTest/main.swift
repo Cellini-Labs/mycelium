@@ -62,7 +62,7 @@ final class Maker {
                 text: (["Messages in chat with \(name)"] + text).joined(separator: "\n"), fromPicture: false))
     }
 
-    func page(_ time: String, _ minutes: Double, _ title: String, _ url: String, _ text: String, onlyNew: Bool? = nil) {
+    func page(_ time: String, _ minutes: Double, _ title: String, _ url: String, _ text: String, onlyNew: Bool? = nil, playing: Bool = false) {
         let date = readTime(time)!
         captures.append(
             Capture(
@@ -71,7 +71,7 @@ final class Maker {
         days[String(time.prefix(10)), default: []].append(
             Visit(
                 app: FrontApp(pid: 1, bundleID: "com.google.Chrome", name: "Google Chrome"),
-                title: activityName(title: title, url: url), url: url, seconds: minutes * 60, playing: false,
+                title: activityName(title: title, url: url), url: url, seconds: minutes * 60, playing: playing,
                 now: date + minutes * 60)!)
     }
 
@@ -963,6 +963,45 @@ func worldN() -> World {
 
 /// Loose, fast typed questions, for Claude: what is meant, guesses, whole lists, follow-ups, who did something, and how
 /// somebody felt. 25 questions.
+/// Songs and videos on YouTube, a search there with many songs in it, and pages that were open while one played.
+func worldS() -> World {
+    let m = Maker()
+    let names = ["Mara Lind", "The Tin Kites", "Oslo Rain", "Juno Park", "Velvet Harbour", "DJ Moss"]
+    m.page(
+        "2026-12-26T19:50", 0.5, "ember - YouTube", "https://www.youtube.com/results?search_query=ember",
+        (["ember", "Filters"]
+            + (0..<60).map { "\(names[$0 % 6]) - Ember \($0 % 3 == 0 ? "(Official Video)" : "(Live)")\n\($0 + 2)M views\n\($0 % 9 + 1) years ago" })
+            .joined(separator: "\n"))
+    m.page(
+        "2026-12-26T20:09", 0.25, "Velvet Harbour - Low Tide & High Tide - YouTube",
+        "https://www.youtube.com/watch?v=tide0000001",
+        "Velvet Harbour - Low Tide & High Tide\nVelvet Harbour\n2M subscribers\nLyrics\nComments", playing: true)
+    m.page(
+        "2026-12-26T20:28", 1.5, "Compilers Just Got a New Language (Drift is WILD) - YouTube",
+        "https://www.youtube.com/watch?v=drift000001", "Compilers Just Got a New Language\nByte Barn\n40K subscribers", playing: true)
+    m.page(
+        "2026-12-24T18:00", 4, "Oslo Rain - Paper Boats (Official Video) - YouTube",
+        "https://www.youtube.com/watch?v=boats000001", "Oslo Rain - Paper Boats\nOslo Rain\n300K subscribers", playing: true)
+    m.page(
+        "2026-12-24T19:00", 20, "How to Glaze a Bowl - YouTube", "https://www.youtube.com/watch?v=glaze000001",
+        "How to Glaze a Bowl\nMudlark\nDip it twice", playing: true)
+    m.page(
+        "2026-12-26T20:15", 3, "Lantern for Mac: find your notes", "https://lantern.example/mac",
+        "Lantern for Mac\nFind your notes\nDownload", playing: true)
+    m.page(
+        "2026-12-26T20:19", 1, "Kit on X: I kept losing my notes", "https://x.com/kit/status/1234567",
+        "I kept losing my notes, so I made an app", playing: true)
+    m.page(
+        "2026-12-26T17:00", 35, "The Tin Boat (1961) - Filmhus", "https://filmhus.example/tin-boat",
+        "The Tin Boat\nFilm, 1961\nPlay", playing: true)
+    return m.done([
+        [ask("song", "what song did i listen to on youtube", ["Low Tide"], not: ["Drift", "Glaze", "Ember"])],
+        [ask("song", "what music did i listen to today", ["Low Tide"], not: ["Drift", "Paper Boats", "Lantern"])],
+        [ask("song", "which songs did i play this week", ["Low Tide", "Paper Boats"], not: ["Glaze", "Drift"])],
+        [ask("video", "what videos did i watch today", ["Drift", "Low Tide"], not: ["Lantern", "Kit on X"])],
+    ])
+}
+
 func worldL() -> World {
     let m = Maker()
     m.chat(
@@ -1386,7 +1425,7 @@ let worlds =
                     : arguments[3] == "c"
                         ? worldC()
                         : arguments[3] == "l"
-                            ? worldL() : arguments[3] == "n" ? worldN() : arguments[3] == "t" ? worldT() : worldB()
+                            ? worldL() : arguments[3] == "n" ? worldN() : arguments[3] == "t" ? worldT() : arguments[3] == "s" ? worldS() : worldB()
     ]
 let world = worlds[0]
 let wanted = arguments.count > 4 ? arguments[4] : ""

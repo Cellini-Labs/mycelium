@@ -138,7 +138,7 @@ func reply(
     // At once if the quick way was often wrong: see `needsLookups`. And only what it is sure of counts.
     if sending == nil, step != nil, person == nil, !isForMac, !question.isGuess, !question.isFollowUp,
         question.choices.isEmpty, question.people.count < 2, earlier.last?.isFromPages != true, !isThanks(text),
-        !needsLookups(text)
+        !needsLookups(text), askedMusic(question) == nil
     {
         let quick = try await onThisMac(hasLookups: true)
         if isSure(quick) { return quick }
@@ -216,7 +216,16 @@ func reply(
         try Task.checkCancellation()
     }
 
-    var result = try await onThisMac()
+    // One saved page can't say which song it was, and what was open can.
+    var result: Answer
+    if sending == nil, person == nil, let site = askedMusic(asRead),
+        case let library = try Library(store: store, memory: memory, blocked: blocked, now: now),
+        case let open = library.music(on: site, asRead), !open.groups.isEmpty
+    {
+        result = library.music(nil, open, asRead)
+    } else {
+        result = try await onThisMac()
+    }
     if didStop, sending == nil {
         result.notes.append(
             "Qwen did not come to an answer, so this was found in a simpler way. Asking again can help.")

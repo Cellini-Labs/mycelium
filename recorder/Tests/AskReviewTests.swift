@@ -182,7 +182,7 @@ func testLists() async throws {
     while try week.organise() {}
     let mine = try Library(store: week, memory: week.people(), blocked: [], now: now)
     for (what, titles) in [
-        ("watched", ["Knots for sailors", "The Tin Boat"]), ("listened to", ["Harbour Songs"]),
+        ("watched", ["Knots for sailors", "The Tin Boat"]), ("listened to", ["Harbour Songs", "Knots for sailors"]),
         ("read", ["A storm in Lund", "How I built a raft", "Passing by"]), ("searched for", ["raft plans"]),
         ("bought", ["Blue lamp"]), ("code", ["rafts/hull"]),
         ("worked on", ["Raft budget"]), ("games", ["Game against Bo"]), ("talked to", ["Mina Park, 1 message"]),
@@ -193,6 +193,11 @@ func testLists() async throws {
             got.isSuperset(of: titles) && (what == "rafts" || got.count == titles.count || what == "read"),
             "\(what): \(got.sorted())")
     }
+    check(
+        mine.list("music", .distantPast, .distantFuture).groups.map(\.group.name) == ["Opened", videoName]
+            && mine.list("videos", .distantPast, .distantFuture).groups.map(\.group.name) == ["Opened", playedName]
+            && lookUp("list", ["what": "music"], in: mine).contains("1 in all"),
+        "what is not surely music or a video stands apart: \(lookUp("list", ["what": "music"], in: mine))")
     let every = mine.list("everything", .distantPast, .distantFuture).groups
     let odd = lookUp("list", ["what": "zeppelins"], in: mine)
     let quick = lookUp("list", ["what": "articles", "site": "bbc.com"], in: mine)

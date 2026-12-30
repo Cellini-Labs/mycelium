@@ -81,6 +81,10 @@ private let shortLook = 10.0
 let mostSeen = 100
 let sentName = "Sent in a chat"
 let seenName = "Only seen on a page"
+/// Not surely of the kind that was asked for: the AI judges by the title, and the user sees only those that it names.
+let playedName = "Something played there or in another tab"
+let videoName = "Videos, which can be music"
+private let unsure = [playedName, videoName]
 
 /// "47 in all: Opened 47 (2h 5m). Apart from that, and not in that number: Sent in a chat 1." Only what was open is in
 /// the total.
@@ -92,9 +96,10 @@ func counted(_ groups: [AnswerGroup], most: Int) -> String {
         }.joined(separator: ", ")
     }
 
-    var main = groups.filter { ![sentName, seenName, "Chats"].contains($0.name) }
+    var main = groups.filter { !([sentName, seenName, "Chats"] + unsure).contains($0.name) }
     // "Who did I talk to" is only about chats.
     if main.isEmpty { main = groups.filter { $0.name == "Chats" } }
+    if main.isEmpty { main = groups.filter { unsure.contains($0.name) } }
     let rest = groups.filter { one in !main.contains { $0.name == one.name } }
     return
         (main.isEmpty
@@ -141,9 +146,11 @@ extension Library {
         case .shorts: return isShort
         case .music: return kind != .search && isAt(thing.key, musicPlaces)
         case .searches: return kind == .search
-        // On any site, if it kept the screen on.
+        // Only YouTube says in its address that a page is a video. On Netflix and the like it is one if it played.
         case .videos:
-            return isShort || kind == .video || kind == .live || playing >= shortLook && !isAt(thing.key, musicPlaces)
+            return isShort || kind == .video || kind == .live
+                || playing >= shortLook && category == .video && kind == .page && thing.key != "youtube.com"
+                    && !isAt(thing.key, musicPlaces)
         case .shops: return category == .shopping && kind != .window
         case .code: return isAt(thing.key, codePlaces) && kind != .search
         case .documents:
@@ -165,6 +172,52 @@ extension Library {
         case .pages: return !thing.key.hasPrefix("app ")
         case .everything: return true
         }
+    }
+
+    /// A film on a site that nobody knows kept the screen on, but so does a song in another tab. And a song on YouTube
+    /// is a video like any other.
+    private func canBe(_ listed: Listed, _ thing: Thing, _ kind: Visit.Kind, _ playing: Double) -> Bool {
+        guard !thing.isAIChat, !isOf(listed, thing, kind, playing) else { return false }
+        switch listed {
+        case .videos: return playing >= shortLook && !isAt(thing.key, musicPlaces)
+        case .music: return (kind == .video || kind == .live) && !thing.item.isInRow
+        default: return false
+        }
+    }
+
+    /// Of what is not surely of the kind, only what the AI named (or `shown` before), and how many were left out.
+    /// What it was never given stays apart, and all of it stays if there is nothing else.
+    func named(in told: String, given: [String], shown: Set<String>, of listed: [AnswerGroup])
+        -> (groups: [AnswerGroup], left: Int)
+    {
+        func ids(_ text: String) -> Set<String> {
+            Set(text.matches(of: #/\bp\d+\b/#).compactMap { thing(String($0.0)).map { "opened " + things[$0].id } })
+        }
+        let (told, given) = (ids(told).union(shown), ids(given.joined(separator: "\n")))
+        // A video on YouTube is surely one in the list of videos, and can be music in the list of music.
+        let sure = listed.filter { $0.name == "Opened" }.flatMap(\.items)
+        var known = Set(sure.map(\.id))
+        let twice = listed.filter { unsure.contains($0.name) }.flatMap(\.items)
+        let open = twice.filter { known.insert($0.id).inserted }
+        let kept = open.filter { told.contains($0.id) }
+        let left = open.filter { !told.contains($0.id) && given.contains($0.id) }
+        guard !kept.isEmpty || !sure.isEmpty else { return (listed, 0) }
+        func group(_ name: String, _ items: [Evidence]) -> [AnswerGroup] {
+            items.isEmpty
+                ? []
+                : [
+                    AnswerGroup(
+                        name: name, symbol: "play.rectangle", items: items.sorted { $0.date > $1.date },
+                        seconds: items.reduce(0) { $0 + $1.seconds })
+                ]
+        }
+        let gone = Set((sure + kept + left).map(\.id))
+        return (
+            group("Opened", sure + kept)
+                + listed.filter { $0.name != "Opened" }.flatMap { one in
+                    unsure.contains(one.name) ? group(one.name, one.items.filter { !gone.contains($0.id) }) : [one]
+                }, left.count
+        )
     }
 
     /// Opened, sent in a chat, and only seen on a page are different things. With each item comes its line for the
@@ -276,6 +329,12 @@ extension Library {
         } else if !opened.isEmpty {
             groups = [group("Opened", "play.rectangle", opened)]
         }
+        if kinds == .videos || kinds == .music {
+            let sure = Set(opened.map(\.index))
+            let open = self.opened(from, to) { isThere($0) && isNamed($0.item) && canBe(kinds, $0, $1, $2) && isAbout($0) }
+                .filter { !sure.contains($0.index) }
+            if !open.isEmpty { groups.append(group(kinds == .music ? videoName : playedName, "play.rectangle", open)) }
+        }
         if kinds == .messages {
             // "Messages I sent", or "that I got".
             let isSent =
@@ -371,6 +430,10 @@ extension Library {
         var text =
             note + counted(groups.map(\.group), most: 30)
             + " The user sees the whole list as a table under your answer."
+        if let open = groups.first(where: { unsure.contains($0.group.name) }) {
+            text +=
+                " But of “\(open.group.name)” only those whose ids you name: judge by the titles which of them are what was asked for."
+        }
         var name = ""
         // Else it names the days that it searched, as if there was something on each of them.
         let dates = groups.filter { ![sentName, seenName].contains($0.group.name) }.flatMap(\.group.items).map(\.date)

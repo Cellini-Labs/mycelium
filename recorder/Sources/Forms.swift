@@ -198,19 +198,19 @@ struct AnswerFormView: View {
                 if place > 0 { Divider() }
                 button(row) {
                     if row.cells[1].isEmpty {
-                        name(row).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+                        name(row).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 14)
                     } else {
                         ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                            HStack(alignment: .firstTextBaseline, spacing: 24) {
                                 name(row).frame(width: 190, alignment: .leading)
                                 why(row).frame(minWidth: 260, maxWidth: .infinity, alignment: .leading)
                             }
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 6) {
                                 name(row)
                                 why(row)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 14)
                     }
                 }
             }
@@ -223,19 +223,20 @@ struct AnswerFormView: View {
     }
 
     private func why(_ row: AnswerTable.Row) -> some View {
-        Text(row.cells[1]).type(15).foregroundStyle(Color.quiet).lineLimit(isWhole ? nil : 2).multilineTextAlignment(
-            .leading)
+        Text(row.cells[1]).type(15).foregroundStyle(Color.quiet).lineSpacing(5).lineLimit(isWhole ? nil : 2)
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
     }
 
     private var steps: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 18) {
             ForEach(Array(table.rows.enumerated()), id: \.offset) { place, row in
                 button(row) {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text("\(place + 1)").type(15, .semibold).foregroundStyle(.accent).monospacedDigit().frame(
                             width: 24, alignment: .trailing)
-                        Text(row.cells[0]).type(15).multilineTextAlignment(.leading).frame(
-                            maxWidth: .infinity, alignment: .leading)
+                        Text(row.cells[0]).type(15).lineSpacing(5).multilineTextAlignment(.leading).fixedSize(
+                            horizontal: false, vertical: true
+                        ).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -251,10 +252,11 @@ struct AnswerFormView: View {
                         Text(row.cells[0].isEmpty ? "not known" : row.cells[0]).type(13).foregroundStyle(Color.quiet)
                             .multilineTextAlignment(.trailing).frame(width: 170, alignment: .trailing).padding(.top, 1)
                         Circle().fill(.accent).frame(width: 9, height: 9).padding(.top, 5)
-                        Text(row.cells[1]).type(15).multilineTextAlignment(.leading).frame(
-                            maxWidth: .infinity, alignment: .leading)
+                        Text(row.cells[1]).type(15).lineSpacing(5).multilineTextAlignment(.leading).fixedSize(
+                            horizontal: false, vertical: true
+                        ).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 24)
                     .background(alignment: .topLeading) {
                         if place < table.rows.count - 1 {
                             Rectangle().fill(.accent.opacity(0.35)).frame(width: 1.5).padding(.leading, 187.75).padding(
@@ -269,7 +271,7 @@ struct AnswerFormView: View {
 
     private func bars(_ amounts: [Double]) -> some View {
         let most = amounts.max() ?? 1
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 16) {
             Text(table.columns.joined(separator: ", ")).type(12, .medium).foregroundStyle(Color.quiet)
                 .accessibilityHidden(true)
             ForEach(Array(zip(table.rows, amounts).enumerated()), id: \.offset) { _, one in

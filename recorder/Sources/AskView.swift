@@ -72,7 +72,7 @@ struct AskView: View {
             }
             ScrollView {
                 // Not lazy: the place of the newest answer has to be known before it is on the screen.
-                VStack(alignment: .leading, spacing: 64) {
+                VStack(alignment: .leading, spacing: 84) {
                     ForEach(asker.answers) { answer in
                         AnswerView(answer: answer, asker: asker, blocked: recorder.blocked, openPerson: openPerson) {
                             opened = $0
@@ -303,12 +303,14 @@ private struct AnswerView: View, Equatable {
             || isRows && answer.table!.rows.contains { $0.cells[1].count > 150 }
     }
 
-    /// The first sentence is the answer, so it is large. What follows is for reading.
+    /// The first sentence is the answer, so a short one is large. A longer one is for reading, like what follows.
     private var headline: some View {
         let parts = parts
-        return VStack(alignment: .leading, spacing: 8) {
-            Text(parts.first).type(parts.first.count > 170 ? 19 : 24, .bold).tracking(-0.4).lineSpacing(2)
-            if !parts.below.isEmpty { Text(parts.below).type(17).foregroundStyle(Color.quiet).lineSpacing(4) }
+        let isShort = parts.first.count <= 80
+        return VStack(alignment: .leading, spacing: 14) {
+            Text(parts.first).type(isShort ? 24 : 18, isShort ? .semibold : .medium).tracking(isShort ? -0.3 : 0)
+                .lineSpacing(isShort ? 5 : 8)
+            if !parts.below.isEmpty { Text(parts.below).type(16).foregroundStyle(Color.quiet).lineSpacing(7) }
         }
         .frame(maxWidth: 780, alignment: .leading).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
@@ -350,9 +352,10 @@ private struct AnswerView: View, Equatable {
         }
     }
 
+    private var isWritten: Bool { !answer.written.isEmpty && !answer.isByRules }
+
     /// Who wrote it, and what was sent for it, in one small line.
     @ViewBuilder private var writer: some View {
-        let isWritten = !answer.written.isEmpty && !answer.isByRules
         if let sent = answer.sent {
             SentToClaude(use: sent, isWriter: isWritten && answer.model == sent.ai.name && answer.held.isEmpty)
         }
@@ -363,8 +366,8 @@ private struct AnswerView: View, Equatable {
 
     var body: some View {
         let isTree = showsTree && answer.hasConnections
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 32) {
+            VStack(alignment: .leading, spacing: 16) {
                 QuestionText(text: answer.question)
                 headline.modifier(InTurn(index: 0))
                 if answer.isGuess {
@@ -408,7 +411,7 @@ private struct AnswerView: View, Equatable {
             if !answer.opinion.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(answer.model)'s opinion").type(13, .medium).foregroundStyle(Color.quiet)
-                    Text(answer.opinion).type(15).foregroundStyle(Color.quiet).lineSpacing(4).textSelection(.enabled)
+                    Text(answer.opinion).type(15).foregroundStyle(Color.quiet).lineSpacing(6).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: 780, alignment: .leading)
@@ -426,13 +429,14 @@ private struct AnswerView: View, Equatable {
                 AnswerPicture(id: $0.picture!, store: store, label: "\($0.title), \($0.text)")
             }
             if showsMore, !parts.more.isEmpty {
-                Text(parts.more).type(15).lineSpacing(4).textSelection(.enabled).fixedSize(
+                Text(parts.more).type(15).lineSpacing(6).textSelection(.enabled).fixedSize(
                     horizontal: false, vertical: true
                 ).frame(maxWidth: 780, alignment: .leading)
             }
             if showsMore {
                 ForEach(answer.details, id: \.self) {
-                    Text($0).type(13).foregroundStyle(Color.quiet).frame(maxWidth: 780, alignment: .leading)
+                    Text($0).type(13).foregroundStyle(Color.quiet).lineSpacing(4).frame(
+                        maxWidth: 780, alignment: .leading)
                 }
                 if !answer.lookedAt.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -457,16 +461,22 @@ private struct AnswerView: View, Equatable {
             {
                 proof
             }
-            if answer.told != nil {
-                HStack(spacing: 10) {
-                    Text("Kept as your own words.").type(13).foregroundStyle(Color.quiet)
-                    Button("Don't keep it") { asker.forgetTold(answer) }.buttonStyle(AccentLink()).type(13, .medium)
+            if answer.told != nil || !answer.notes.isEmpty || answer.sent != nil || isWritten {
+                VStack(alignment: .leading, spacing: 14) {
+                    if answer.told != nil {
+                        HStack(spacing: 10) {
+                            Text("Kept as your own words.").type(13).foregroundStyle(Color.quiet)
+                            Button("Don't keep it") { asker.forgetTold(answer) }.buttonStyle(AccentLink()).type(
+                                13, .medium)
+                        }
+                    }
+                    ForEach(answer.notes, id: \.self) {
+                        Text($0).type(13).foregroundStyle(Color.quiet).lineSpacing(4).frame(
+                            maxWidth: 780, alignment: .leading)
+                    }
+                    writer
                 }
             }
-            ForEach(answer.notes, id: \.self) {
-                Text($0).type(13).foregroundStyle(Color.quiet).frame(maxWidth: 780, alignment: .leading)
-            }
-            writer
             if showsAll {
                 if !isTree, !shown.isEmpty { film }
                 if answer.hasConnections {
@@ -530,10 +540,10 @@ private struct AnswerView: View, Equatable {
     /// are.
     private var lists: some View {
         let isShort = answer.groups.reduce(0) { $0 + $1.items.count } <= 100
-        return VStack(alignment: .leading, spacing: 26) {
+        return VStack(alignment: .leading, spacing: 44) {
             ForEach(answer.groups) { group in
                 let isWhole = isShort || whole.contains(group.id) || group.items.count <= 20
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(group.name).type(19, .semibold).tracking(-0.3)
                         Text("\(group.items.count)" + (group.seconds >= 60 ? ", \(spent(group.seconds))" : "")).type(15)
@@ -694,17 +704,18 @@ struct AnswerTableView: View {
     let table: AnswerTable
     var count: Int?  // only the first ones
     let open: (Evidence) -> Void
+    @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            line(table.columns).type(12, .medium).foregroundStyle(Color.quiet).padding(.vertical, 6)
+            line(table.columns).type(12, .medium).foregroundStyle(Color.quiet).padding(.vertical, 10)
                 .accessibilityHidden(true)  // each row says them
             ForEach(Array(table.rows.prefix(count ?? table.rows.count).enumerated()), id: \.offset) { _, row in
                 Divider()
                 Button {
                     if let item = row.evidence { open(item) }
                 } label: {
-                    line(row.cells).type(14).padding(.vertical, 7).contentShape(Rectangle())
+                    line(row.cells).type(14).padding(.vertical, 13).contentShape(Rectangle())
                 }
                 .buttonStyle(RowButton()).disabled(row.evidence == nil)
                 .accessibilityLabel(
@@ -716,14 +727,14 @@ struct AnswerTableView: View {
     }
 
     private func line(_ cells: [String]) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 24) {
             ForEach(Array(cells.enumerated()), id: \.offset) { place, cell in
-                let text = Text(cell.isEmpty ? "–" : cell).lineLimit(table.isList ? 2 : nil).multilineTextAlignment(
-                    .leading
-                ).help(cell)
+                let text = Text(cell.isEmpty ? "–" : cell).lineSpacing(4).lineLimit(table.isList ? 2 : nil)
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).help(cell)
                 // Of a list, what is short keeps its place, and the title gets the rest.
                 if table.isList, place > 0 {
-                    text.frame(width: place == 3 ? 80 : 150, alignment: .leading)
+                    text.foregroundStyle(Color.quiet).frame(
+                        width: (place == 3 ? 72 : 140) * theme.scale, alignment: .leading)
                 } else {
                     text.frame(maxWidth: .infinity, alignment: .leading)
                 }
