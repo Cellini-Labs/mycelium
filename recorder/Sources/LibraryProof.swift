@@ -40,6 +40,20 @@ extension Library {
         return plain.isEmpty ? numbers(text) : plain
     }
 
+    /// "Mina pays 160 euros for 6 evenings" is about 160: the number at a currency, else the first after "pays".
+    static func prices(_ text: String) -> Set<String> {
+        let text = text.replacing(#/(\d)[.,]00\b/#) { "\($0.1)" }
+        let money = "[$€£¥฿₹]|\\b(euros?|eur|dollars?|usd|pounds?|gbp|baht|thb|kroner|kronor|krona|kr|nok|sek|dkk|yen|rupees?)\\b"
+        let number = "\\d+(?:,\\d{3})*"
+        func first(_ pattern: String) -> Set<String> {
+            text.range(of: pattern, options: [.regularExpression, .caseInsensitive]).map { found in
+                Set(text[found].matches(of: #/\d+(?:,\d{3})*/#).prefix(1).flatMap { numbers(String($0.0)) })
+            } ?? []
+        }
+        let priced = first("(\(money))\\s?\(number)").union(first("\(number)(?:[.,]\\d+)?\\s?(\(money))"))
+        return priced.isEmpty ? first("\\b(pay|paid|spen[dt]|owe)\\D*\(number)") : priced
+    }
+
     static func wholeWords(_ text: String) -> Set<String> {
         Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
     }
@@ -100,7 +114,8 @@ extension Library {
     /// If a message with them, or by them in a group, has one of the numbers. It can be about something else, so it
     /// proves nothing.
     func hasNumber(of sentence: String, _ person: Person) -> Bool {
-        let wanted = Self.amounts(sentence)
+        let price = Self.prices(sentence)
+        let wanted = price.isEmpty ? Self.amounts(sentence) : price
         return messages(with: person).contains { !wanted.isDisjoint(with: Self.numbers($0.message.text)) }
             || messages.contains { $0.name == person.name && !wanted.isDisjoint(with: Self.numbers($0.message.text)) }
     }
@@ -225,6 +240,28 @@ extension Library {
         case "list": return "Listing all \(text("what"))"
         default: return nil
         }
+    }
+
+    /// One saved line about the question, in its own words, to look at while the answer is written. It is no answer.
+    /// Nil if no line has at least half of the words.
+    func foundSoFar(_ question: Question) -> String? {
+        let words = question.topic.map(Self.stem).filter { $0.count > 2 }
+        guard !words.isEmpty else { return nil }
+        let days = question.period.map { ($0.from, $0.to) } ?? (.distantPast, .distantFuture)
+        func count(_ line: Substring) -> Int { words.count { find($0, in: line.lowercased()) != nil } }
+        let lines = search((question.people.map(\.name) + question.topic).joined(separator: " "), days.0, days.1)
+            .split(separator: "\n").filter { $0.contains(#/^\[[mp]\d+\] /#) }
+        guard let most = lines.map(count).max(), most * 2 >= words.count, let best = lines.first(where: { count($0) == most })
+        else { return nil }
+        let id = String(best.dropFirst().prefix { $0 != "]" })
+        if let asked = message(id) {
+            let text = hideSecrets(clean(asked.message.text))
+            guard !speaksToAI(text, inChat: true) else { return nil }
+            let words = text.count > 120 ? text.prefix(120) + "…" : text[...]
+            return "Found so far, \(messageEvidence(asked).title): “\(words)”"
+        }
+        guard let thing = thing(id).map({ things[$0] }), !speaksToAI(thing.name) else { return nil }
+        return "Found so far: “\(hideSecrets(thing.name).prefix(120))” on \(thing.place)"
     }
 
     /// What stood under an older answer, for Claude: "the second one" and "show me in a list" are about that. Only what

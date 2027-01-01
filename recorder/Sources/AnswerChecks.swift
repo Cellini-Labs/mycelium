@@ -76,6 +76,10 @@ func namesPartner(_ answer: String, _ question: String) -> Bool {
     return has("\\b(with \\p{Lu}|partner|together)", answer) || has("^\\W*Yes\\b", answer)
 }
 
+func speaksOfPaying(_ text: String) -> Bool {
+    text.range(of: "\\b(pay|paid|spen[dt]|owe)", options: [.regularExpression, .caseInsensitive]) != nil
+}
+
 /// Words of a question about a plan that don't say which plan.
 let planWords: Set = [
     "am", "doing", "going", "coming", "joining", "taking", "entering", "partner", "partners", "teammate", "teammates",
@@ -812,13 +816,32 @@ func checked(
                 best = exact.count > 1 && exact[0].count == exact[1].count ? [] : exact.prefix(1)
             }
         }
+        // "Edda pays 160 euros": her message that she got into the class does not make its price what she pays. If she
+        // wrote something about paying, such as "i'll pay half", that is told in her words beside those of the page.
+        var person = library.named(in: text)
+        var paying: Asked?
+        var isPagePrice = false
+        if !library.isSending, best.contains(where: { $0.id.hasPrefix("p") }), speaksOfPaying(text) {
+            if person == nil, text.range(of: "^\\W*(she|he|they)\\b", options: [.regularExpression, .caseInsensitive]) != nil {
+                person = library.named(in: question.text)
+            }
+            let price = Library.prices(text)
+            let wrote = cited.compactMap { library.message($0) }
+            if let person, !price.isEmpty, !library.hasNumber(of: text, person),
+                !wrote.contains(where: { !price.isDisjoint(with: Library.numbers($0.message.text)) })
+            {
+                best = best.filter { $0.id.hasPrefix("p") }
+                isPagePrice = text.range(of: "\\b(page|site|website|says)\\b", options: [.regularExpression, .caseInsensitive]) == nil
+                paying = wrote.first { !$0.message.isMine && $0.name == person.name && speaksOfPaying($0.message.text) }
+            }
+        }
         // What a web page says about somebody you know is told as the words of that page, and not as a fact.
         if !best.isEmpty, best.allSatisfy({ library.evidence($0.id)?.picture != nil }) {
             if !text.lowercased().contains("picture") { text = "In a saved picture: \(text)" }
         } else if let page = best.first.flatMap({ library.evidence($0.id) }), best.allSatisfy({ $0.id.hasPrefix("p") }),
             !(library.isSending && fits.contains { $0.isCited && $0.count > 0 && $0.id.hasPrefix("m") }),
-            let person = library.named(in: text), case .page(let hit) = page.source, hit.isWeb, !hit.isAIChat,
-            !hit.isBeside, !text.contains(page.title)
+            let person, case .page(let hit) = page.source, hit.isWeb, !hit.isAIChat,
+            !hit.isBeside, isPagePrice || !text.contains(page.title)
         {
             // Claude says whose page it is, or that is added.
             if library.isSending {
@@ -839,10 +862,14 @@ func checked(
                     ?? library.pageLine(for: text, in: best[0].id).map { line in
                         let name = library.title(page.title, hit.key)
                         return "The page “\(name)” says: “\(line)”."
-                            + (library.hasNumber(of: text, person)
+                            + (paying != nil || library.hasNumber(of: text, person)
                                 ? "" : " I found no message from \(person.name) that says so.")
                     } ?? "The page “\(library.title(page.title, hit.key))” says this, not \(person.name): \(text)"
             }
+        }
+        if let paying {
+            text += " \(paying.name) wrote: “\(quote(paying.message.text))”."
+            best.append((id: "m\(paying.message.id)", line: nil, count: 0, isCited: true))
         }
         if library.isSending, library.named(in: question.text) == nil,
             question.text.range(of: whoAsks, options: [.regularExpression, .caseInsensitive]) != nil

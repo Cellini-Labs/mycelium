@@ -869,6 +869,10 @@ func testClaude() async throws {
             && messageLine(guessed, "Ana", names: ["Ana"]).contains("tomorrow")
             && messageLine(known, "Ana", names: ["Ana"]).hasPrefix("Mon"),
         "a day that was worked out: \(messageLine(guessed, "Ana", names: ["Ana"]))")
+    let days = ["2026-12-31T20:00", "2027-01-02T10:00", "2027-03-03T10:00"].map {
+        String(messageLine(known, "Ana", names: ["Ana"], now: readTime($0)!).prefix(14))
+    }
+    check(days == ["Mon 2 Mar at 1", "Mon 2 Mar at 1", "Mon, 2 Mar 202"], "an old message has its year: \(days)")
     check(
         messageEvidence(guessed).when.hasPrefix("probably ") && !messageEvidence(known).when.hasPrefix("probably")
             && AnswerGroup(name: "Messages", symbol: "", items: [messageEvidence(guessed)]).table.rows[0].cells[2]

@@ -86,7 +86,7 @@ struct AskView: View {
                             QuestionText(text: working)
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
-                                Text((asker.doing ?? "Looking through what was saved") + "…").type(17).lineLimit(2)
+                                Text((asker.doing ?? "Looking through what was saved") + "…").type(17).lineLimit(3)
                                     .foregroundStyle(Color.quiet)
                             }
                         }

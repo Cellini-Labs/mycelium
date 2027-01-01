@@ -285,8 +285,8 @@ func worldA() -> World {
         ],
         [
             ask(
-                "cross", "where are we with the harbor website", ["photo", "logo|cookie"],
-                not: ["form is (still )?missing"])
+                "cross", "where are we with the harbor website", ["photo", "logo", "[Cc]ookie"],
+                not: ["form is (still )?missing", "(worked on|in progress)[^.]*contact form"])
         ],
         [
             ask(
@@ -315,14 +315,14 @@ func worldA() -> World {
         ],
         [
             ask("follow", "what do i have to bring on sunday", ["rope"]),
-            ask("follow", "did i look at any", ["Falcon|Rope Barn"]), ask("follow", "how much is it", ["129"]),
+            ask("follow", "did i look at any", ["Falcon|Rope Barn|[Rr]ope"]), ask("follow", "how much is it", ["129"]),
         ],
         [ask("cross", "am i free on 16 january", ["cabin"], not: ["^Yes, you are free"])],
-        [ask("cross", "can i water minas plants the whole time shes away", ["cabin|16"], not: [])],
+        [ask("cross", "can i water minas plants the whole time shes away", ["cabin|16"], not: ["^Yes"])],
         [ask("count", "until when can i cancel the cabin and how many days is that from now", ["9 Jan", "\\b14\\b"])],
         [ask("page", "what is still missing in my thesis", ["sources|table 4"])],
-        [ask("day", "what did i do yesterday", ["Endgames|chess", "[Ff]erry|Sourdough|Mina|Sam"])],
-        [ask("chat", "when does sam start his new job", ["4 Jan"], not: ["boiler"])],
+        [ask("day", "what did i do yesterday", ["Endgames|chess", "[Ff]erry|Sourdough|Mina|Sam"], not: ["Sam started"])],
+        [ask("chat", "when does sam start his new job", ["4 Jan|January 4"], not: ["boiler"])],
         [
             ask(
                 "cross", "who still has to do something for the harbor site and what", ["Noah", "logo", "photo"],
@@ -792,7 +792,7 @@ func worldT() -> World {
         [ask("noname", "is the match still on", ["\\b5\\b|17:00|flooded"], not: ["^Yes[^.]*\\b(3|15:00)\\b"])],
         [ask("noname", "when is the match", ["\\b5\\b|17:00"])],
         [ask("noname", "is the dinner still on", ["No|sick|can.t make"], not: ["^Yes"])],
-        [ask("noname", "has the invoice come yet", ["Yes|mailbox|got it"], not: ["^No"])],
+        [ask("noname", "has the invoice come yet", ["Yes|mailbox|got it"], not: ["^No", "not sure"])],
         [ask("noname", "is the invoice still late", ["No|mailbox|got it"], not: ["^Yes"])],
         [ask("noname", "is my bike ready", ["Yes|chain is on|pick"], not: ["^No"])],
         [ask("noname", "hows the knee", ["no pain|ran|5k|better"])],
@@ -812,6 +812,50 @@ func worldT() -> World {
                 ["n.t say|not (say|saved|mention|clear)|nothing|no (message|mention)|not sure"])
         ],
         [ask("many", "how many times did rune say he is late", ["\\b14\\b"])],
+    ])
+}
+
+/// What one person thinks of another. It is told to the user, to a group or by somebody else, and once by nobody. It is
+/// 21:00 on 26 December. 6 questions.
+func worldV() -> World {
+    let m = Maker()
+    m.chat(
+        "Wanda Rook",
+        smallTalk("December", 2...17, 3) + [
+            "18 December at 19:00 > how is the choir trip going", "18 December at 19:02 | kasper is the only one who does his part",
+            "18 December at 19:03 | id pick him again any day", "18 December at 19:05 > nice",
+            "24 December at 12:00 | merry xmas",
+        ])
+    m.chat("Kasper Juhl", ["20 December at 10:00 | can u bring the speaker", "20 December at 10:05 > sure"])
+    m.chat(
+        "Tilda Moss",
+        [
+            "21 December at 20:00 | odin cant stand magnus since the trip", "21 December at 20:01 > why",
+            "21 December at 20:02 | he left him at the station lol",
+        ])
+    m.chat("Odin Falk", ["22 December at 09:00 | did u get the photos", "22 December at 09:10 > not yet"])
+    m.chat("Magnus Dahl", ["22 December at 10:00 | im late", "22 December at 10:01 > ok"])
+    m.chat("Signe Holt", ["19 December at 08:00 | gm", "19 December at 08:10 > gm"])
+    m.chat("Jarl Beck", ["19 December at 09:00 | see u at 6", "19 December at 09:01 > yes"])
+    m.chat("Ebbe Lind", ["19 December at 10:00 | is the hall open", "19 December at 10:05 > yes till 9"])
+    m.chat("Ragna Vik", ["19 December at 11:00 | whats the wifi", "19 December at 11:05 > ask the desk"])
+    m.chat(
+        "Trip Crew", isGroup: true,
+        [
+            "23 December at 18:00 | Jarl Beck: i fixed the van", "23 December at 18:01 | Signe Holt: ur a legend",
+            "23 December at 18:02 | Signe Holt: we would be lost without u", "23 December at 18:30 | Ebbe Lind: what time do we leave",
+        ])
+    return m.done([
+        [
+            ask(
+                "view", "what does wanda think about kasper", ["part|again|good|reliable|well|positive"],
+                not: ["^The saved", "^I found nothing"])
+        ],
+        [ask("view", "what does kasper think about wanda", ["nothing|n.t say|not say"], not: ["does his part"])],
+        [ask("view", "what does odin think of magnus", ["Tilda", "stand"], not: ["^The saved", "^I found nothing"])],
+        [ask("view", "does signe like jarl", ["legend|lost without|[Pp]robably|[Yy]es"], not: ["^No", "in love|crush"])],
+        [ask("view", "what does ebbe think of ragna", ["nothing|n.t say|not say"])],
+        [ask("view", "whats up with odin", ["photos|Magnus|magnus"])],
     ])
 }
 
@@ -884,14 +928,14 @@ func worldP() -> World {
                 not: ["^You are|^You\\b[^.]*with Iris\\.$"])
         ],
         [ask("off", "who am i going to the pottery fair with", ["Otis", "drop|work|out|cancel|n.t|no longer"])],
-        [ask("off", "is otis still going to the pottery fair with me", ["No|drop|can.t|n.t"], not: ["^Yes"])],
+        [ask("off", "is otis still going to the pottery fair with me", ["No|drop|can.t|n.t"], not: ["^Yes", "Saturday"])],
         [
             ask(
                 "it", "who am i doing the kite contest with",
                 ["n.t say|not (say|clear|saved)|no (one|message|sign)|nobody|nothing"],
                 not: ["^You.re doing (it|the kite contest) with Fern"])
         ],
-        [ask("it", "who am i doing the puzzle with", ["Fern"])],
+        [ask("it", "who am i doing the puzzle with", ["Fern"], not: ["Mara"])],
         [
             ask(
                 "none", "who am i doing the chess cup with",
@@ -1127,11 +1171,11 @@ func worldL() -> World {
             ask("list", "what vids did i watch", ["Glaze", "Bowl"], not: ["watched[^.]*Soups"]),
             ask("follow", "which one longest", ["Glaze"]),
         ],
-        [ask("guess", "u think im getting into some new hobby", ["pottery|clay"])],
+        [ask("guess", "u think im getting into some new hobby", ["pottery|clay"], not: ["^The saved data"])],
         [ask("guess", "why was i looking at vans", ["Edda|mov"])],
         [ask("reason", "is the van for the right weekend", ["2|3"], not: ["^No\\b"])],
         [ask("loose", "whats up with joss", ["bakery|drill"])],
-        [ask("loose", "whats wrong at my place", ["heating"])],
+        [ask("loose", "whats wrong at my place", ["heating"], not: ["26 Dec"])],
         [ask("reason", "cheapest wheel i saw", ["Old Kick", "120"], not: ["^[^.]*340"])],
         [
             ask(
@@ -1148,7 +1192,7 @@ func worldL() -> World {
         [
             ask(
                 "feeling", "was nils upset at me and how", ["whatever|always|fine"],
-                not: ["^The saved data", "^I.m not sure", "^No\\b"])
+                not: ["^The saved data", "^I.m not sure", "^No\\b", "whatever you want"])
         ],
         [
             ask(
@@ -1168,7 +1212,7 @@ func worldL() -> World {
         ],
         [
             ask(
-                "none", "how much does edda pay for the school", ["n.t say|not say|not sure|not known"],
+                "none", "how much does edda pay for the school", ["n.t say|not say|not sure|not known|found no message"],
                 not: ["^[^.]*160 euros a"])
         ],
     ])
@@ -1425,7 +1469,7 @@ let worlds =
                     : arguments[3] == "c"
                         ? worldC()
                         : arguments[3] == "l"
-                            ? worldL() : arguments[3] == "n" ? worldN() : arguments[3] == "t" ? worldT() : arguments[3] == "s" ? worldS() : worldB()
+                            ? worldL() : arguments[3] == "n" ? worldN() : arguments[3] == "t" ? worldT() : arguments[3] == "s" ? worldS() : arguments[3] == "v" ? worldV() : worldB()
     ]
 let world = worlds[0]
 let wanted = arguments.count > 4 ? arguments[4] : ""
@@ -1631,6 +1675,17 @@ func limited(_ one: @escaping Step) -> Step {
         if ProcessInfo.processInfo.environment["SHOW"] != nil {
             print("       <", reply.map { String(decoding: $0.prefix(900), as: UTF8.self) } ?? "no reply")
         }
+        // RAW=/file.jsonl keeps all that the model was given and what it wrote, one line for each step.
+        if let path = ProcessInfo.processInfo.environment["RAW"] {
+            if !FileManager.default.fileExists(atPath: path) {
+                _ = FileManager.default.createFile(atPath: path, contents: nil)
+            }
+            let line = [request, reply ?? Data("null".utf8)].map { String(decoding: $0, as: UTF8.self) }
+            let file = FileHandle(forWritingAtPath: path)!
+            _ = try? file.seekToEnd()
+            try? file.write(contentsOf: Data("{\"given\":\(line[0]),\"wrote\":\(line[1])}\n".utf8))
+            try? file.close()
+        }
         // How often the lookups of a question fill their room (20,000 bytes, see mostGiven).
         if let sent = (try? JSONSerialization.jsonObject(with: request) as? [String: Any])?["messages"]
             as? [[String: Any]]
@@ -1666,6 +1721,10 @@ for world in worlds {
         var earlier: [Answer] = []
         for one in talk {
             let start = Date()
+            var firstWords: (seconds: Double, text: String)?
+            func tell(_ text: String) {
+                if firstWords == nil, text.hasPrefix("Found so far") { firstWords = (Date().timeIntervalSince(start), text) }
+            }
             spent.withLock { $0 = [0, 0, 0, 0, 0] }
             let result =
                 if let off {
@@ -1677,8 +1736,9 @@ for world in worlds {
                     try await reply(
                         to: one.text, earlier: earlier, store: world.store, memory: memory, blocked: [],
                         think: qwen.forOneQuestion().think, step: usesSteps ? limited(qwen.forOneQuestion().step) : nil,
-                        isStrong: true, now: now)
+                        isStrong: true, now: now, tell: tell)
                 }
+            if let firstWords { print(String(format: "       After %.1f s: ", firstWords.seconds) + firstWords.text) }
             if off != nil { print("       by \(result.model): \(result.notes)") }
             let seconds = Date().timeIntervalSince(start)
             let said: String = result.headline

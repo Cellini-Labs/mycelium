@@ -340,6 +340,12 @@ func answerInSteps(
     }
     .filter { before?.given.contains($0) != true }
     source += toldBefore.map { "(\($0))\n" }.joined()
+    let view = library.isSending ? nil : askedView(question)
+    if let view {
+        let (one, other) = (view.of.name, view.about.name)
+        source +=
+            "(This asks how \(one) sees \(other). Judge it from what \(one) wrote about \(other), also to somebody else, and from how \(one) answers \(other). All that is saved about the two is given here already, so do not look for more. If \(one) says it in plain words, that is the “Answer:”. If not, write “Guess:”, what it suggests, how sure you are, and the few words that show it. What somebody else says about it is enough for a guess: say who said it. Never guess about love.)\n"
+    }
     let clock = "It is \(clockTime(now)) now."
     talk.append(["role": "user", "content": source + (library.isSending ? "" : "(\(clock))\n") + question.text])
     // What was found for the questions before is still in the conversation, so it can prove something too.
@@ -419,11 +425,18 @@ func answerInSteps(
             {
                 arguments["what"] = own.map { $0 + "s" }.joined(separator: " and ")
             }
-            let what =
+            var what =
                 name + " "
                 + arguments.sorted { $0.key < $1.key }.map {
                     "\($0.key): \(($0.value as? [String])?.joined(separator: " ") ?? "\($0.value)")"
                 }.joined(separator: ", ")
+            // "Plumber" after "plumber sink" finds the same again.
+            if !library.isSending, name == "search", arguments.count == 1 {
+                func words(_ text: String) -> Set<String> {
+                    Set(searchWords(text.replacingOccurrences(of: "search words: ", with: "")).map(Library.stem))
+                }
+                what = looked.first { $0.hasPrefix("search words: ") && words($0).isSuperset(of: words(what)) } ?? what
+            }
             if name == "open", (arguments["about"] as? String ?? "").isEmpty { arguments["about"] = question.text }
             var result =
                 looked.contains(what)
@@ -544,6 +557,8 @@ func answerInSteps(
                 : "Which of these are about “\(timed!.about)”? Judge by what you know of the titles, also if the word itself is not in them. Do not add up any times, that is done for you.")
                 + " Write “Answer:” and only their ids, such as (p3, p7). If none is\(hasMusic ? "" : " about it"), write “Answer: none”."
         )
+    } else if let view {
+        await lookUpNow([own("chat", ["name": view.of.name, "toward": view.about.name])], isLast: false)
     } else if let talked {
         await lookUpNow([own("chat", ["name": talked.name, "about": talked.about])], isLast: false)
     } else if question.people.count == 1, !question.isGuess,
@@ -595,6 +610,11 @@ func answerInSteps(
         // "On 7 January": the model looked at the 1st.
         let day = library.nearYear(String(writeTime(period.from).prefix(10)))
         await lookUpNow([own("activity", ["from": day, "to": day])], isLast: false)
+    } else if !library.isSending, earlier.isEmpty, question.people.isEmpty, question.period == nil, !question.isGuess,
+        !question.topic.isEmpty, asksForList(question.text) == nil
+    {
+        // Qwen nearly always looks for these words first, and needs two seconds to say so.
+        await lookUpNow([own("search", ["words": question.topic.joined(separator: " ")])], isLast: false)
     }
     // "Is the flat Noah sent cheaper than the one I looked at" needs a page too, and the chat alone looked like enough.
     if earlier.isEmpty, question.people.count == 1, asksWhatISaw {
@@ -900,7 +920,7 @@ func answerInSteps(
                 ((said.components(separatedBy: "Answer:").dropFirst().first ?? "") + " "
                 + (written?.rows.joined(separator: " ") ?? "")).matches(of: #/\bp\d+\b/#).map { String($0.0) }
                 .filter { id in
-                    !inLists.contains(id)
+                    !inLists.contains(id) && !given.contains { $0.contains(Library.allText(of: id) + " (") }
                         && !((before?.looked ?? []) + looked).contains {
                             $0.hasPrefix("open") && $0.hasSuffix("id: \(id)") || $0.hasPrefix("activity")
                                 || $0.hasPrefix("add_time")

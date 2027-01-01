@@ -42,6 +42,7 @@ func reply(
     var question = readQuestion(text, people: memory.people, last: last, now: now)
     // Qwen looks things up by itself. Pictures and trees are found by fixed rules, and so is "Who do you mean?".
     var didStop = false
+    var hasFound = false
     var taken: String?
     if step != nil, person == nil {
         let library = try Library(store: store, memory: memory, blocked: blocked, now: now)
@@ -70,7 +71,17 @@ func reply(
             answer.notes = taken.map { [$0] } ?? []
             return answer
         }
+        // Nothing to judge from, and Qwen would need half a minute to say so.
+        if sending == nil, let two = askedView(question), library.view(of: two.of, about: two.about).isEmpty {
+            return library.plainView(question, of: two.of, about: two.about)
+        }
+        // It stays there until the answer comes.
+        if sending == nil, let found = library.foundSoFar(question) {
+            tell(found)
+            hasFound = true
+        }
     }
+    func say(_ text: String) { if !hasFound { tell(text) } }
 
     /// The fixed rules, and the model on this Mac writes.
     func onThisMac(hasLookups: Bool = false) async throws -> Answer {
@@ -185,12 +196,12 @@ func reply(
             return reply
         }
 
-        var found = await answerInSteps(asked, earlier: before, library: library, now: now, step: watched, tell: tell)
+        var found = await answerInSteps(asked, earlier: before, library: library, now: now, step: watched, tell: say)
         // Something in the conversation made Anthropic refuse it. With less of it, Claude is still better than the
         // rules on this Mac.
         if found == nil, isRefused(), !before.isEmpty, !Task.isCancelled {
             found = await answerInSteps(
-                asked, earlier: before, library: library, now: now, step: step, isShort: true, tell: tell)
+                asked, earlier: before, library: library, now: now, step: step, isShort: true, tell: say)
             found?.notes.append(
                 "\(sending?.maker.name ?? "Qwen") got only your last question and its answer for this one.")
         }
@@ -199,7 +210,7 @@ func reply(
             Date().timeIntervalSince(began) < 40
         {
             found = await answerInSteps(
-                asked, earlier: before, library: library, now: now, step: step, isShort: true, tell: tell)
+                asked, earlier: before, library: library, now: now, step: step, isShort: true, tell: say)
         }
         if let found {
             var found = found
@@ -223,6 +234,11 @@ func reply(
         case let open = library.music(on: site, asRead), !open.groups.isEmpty
     {
         result = library.music(nil, open, asRead)
+    } else if sending == nil, person == nil, let two = askedView(asRead) {
+        // The simpler way reads only the chats with the two, and what one thinks of the other is often told to somebody
+        // else.
+        result = try Library(store: store, memory: memory, blocked: blocked, now: now).plainView(
+            asRead, of: two.of, about: two.about)
     } else {
         result = try await onThisMac()
     }

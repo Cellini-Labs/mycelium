@@ -37,6 +37,26 @@ struct Written: Equatable {
     var evidence: [String] = []  // the ids of the items in `picked` that this sentence is from, see Steps.swift
 }
 
+/// "New job starts 4 january" was told as "Sam started a new job on January 4th", days before it.
+func notStartedYet(_ text: String, _ sources: [ChatMessage], now: Date) -> String {
+    let isComing = sources.contains { one in
+        guard one.text.range(of: "\\bstart(s|ing)?\\b", options: [.regularExpression, .caseInsensitive]) != nil,
+            one.text.range(of: "\\b(started|began)\\b", options: [.regularExpression, .caseInsensitive]) == nil,
+            let day = one.text.firstMatch(
+                of: #/(?i)\b(\d{1,2})(?:st|nd|rd|th)?(?: of)? (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{1,2})\b/#),
+            let number = Int(day.1 ?? day.4 ?? ""),
+            let month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].firstIndex(
+                of: (day.2 ?? day.3 ?? "").lowercased()),
+            // The first such day after it was written
+            let date = Calendar.current.nextDate(
+                after: one.date, matching: DateComponents(month: month + 1, day: number), matchingPolicy: .nextTime)
+        else { return false }
+        return date > now && date.timeIntervalSince(one.date) < 120 * 86_400
+    }
+    return isComing
+        ? text.replacingOccurrences(of: "\\b(started|began)\\b", with: "starts", options: .regularExpression) : text
+}
+
 // MARK: - Messages in words
 
 /// "a link to x.com: “Cat steals a pizza”" instead of a raw address, and "a photo". `isShare` is false for ordinary
@@ -152,7 +172,15 @@ private func afterWait(_ text: String, from sent: Date) -> String? {
 
 /// The message as the model reads it: who told whom, and when. With `names`, of all people, it is for Claude: then the
 /// user is "the user", because "you" is also in the messages.
-func messageLine(_ asked: Asked, _ name: String, names: [String]? = nil) -> String {
+func messageLine(_ asked: Asked, _ name: String, names: [String]? = nil, now: Date = Date(), hasYear: Bool = false) -> String {
+    /// With its year, if it is so old that the day alone could be taken for one of this year. Qwen gets it always,
+    /// because it took last week for last year.
+    func day(_ date: Date) -> String {
+        let style = english.weekday(.abbreviated).day().month(
+            .abbreviated
+        ).hour().minute()
+        return date.formatted(hasYear || now.timeIntervalSince(date) > 335 * 86_400 ? style.year() : style) + ". "
+    }
     let (text, isShare) = inWords(asked.message.text)
     let message = asked.message
     let isGuessed = message.isDayGuessed == true
@@ -160,17 +188,11 @@ func messageLine(_ asked: Asked, _ name: String, names: [String]? = nil) -> Stri
     let when =
         message.sent.map {
             (isGuessed ? "Probably " : "")
-                + $0.formatted(
-                    Date.FormatStyle(locale: Locale(identifier: "en_GB")).weekday(.abbreviated).day().month(
-                        .abbreviated
-                    ).hour().minute()) + ". "
+                + day($0)
         }
         ?? (names == nil
             ? "First on screen "
-                + message.seen.formatted(
-                    Date.FormatStyle(locale: Locale(identifier: "en_GB")).weekday(.abbreviated).day().month(
-                        .abbreviated
-                    ).hour().minute()) + ". " : "")
+                + day(message.seen) : "")
     let place = message.chat.map { " in the group \($0)" } ?? ""
     if let names {
         let (from, to) = (
@@ -257,7 +279,7 @@ func write(
     func first(_ name: String) -> String { name.split(separator: " ").first.map(String.init) ?? name }
     let isShort = Set(used.map { first($0.name) }).count == Set(used.map(\.name)).count
     let names = used.map { isShort ? first($0.name) : $0.name }
-    let lines = zip(used, names).map { messageLine($0, $1) }
+    let lines = zip(used, names).map { messageLine($0, $1, now: now) }
     let today = now.formatted(Date.FormatStyle(locale: Locale(identifier: "en_GB")).weekday(.wide).day().month(.wide))
     let clock = clockTime(now)
     let day = Calendar.current.component(.day, from: now)
@@ -300,6 +322,7 @@ func write(
         if let last = text.last, !".!?”\"".contains(last) { text += "." }
         if isStrong {
             let sources = cited.map { $0 - 1 }
+            text = notStartedYet(text, sources.map { used[$0].message }, now: now)
             let share = !sources.isEmpty && sources.allSatisfy { inWords(used[$0].message.text).isShare }
             let isUnsaid =
                 text.range(

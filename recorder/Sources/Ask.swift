@@ -424,10 +424,11 @@ func findLinks(in groups: [AnswerGroup], topic: [String]) -> [EvidenceLink] {
 }
 
 /// Questions that one look at a chat or page often answers wrongly: "did I get in", where a group says "u got in", who
-/// of many, what a page and a chat say, and how often.
+/// of many, what a page and a chat say, how often, how much, and what is left to do.
 func needsLookups(_ question: String) -> Bool {
     askedDeed(question) != nil || [.music, .videos].contains(asksForList(question))
-        || [whoAsks, whatISaw, "\\bhow (often|many times)\\b|\\bfirst\\b"].contains {
+        || [whoAsks, whatISaw, "\\bhow (often|much|many (times|days))\\b|\\bfirst\\b",
+            "\\bwhy (was|did|were|am) i\\b|\\bi (need|have) to\\b|\\bhave ?n['’]?t i\\b|\\buntil when\\b"].contains {
             question.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil
         }
 }

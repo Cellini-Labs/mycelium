@@ -119,6 +119,11 @@ func lookUp(_ name: String, _ arguments: [String: Any], in library: Library) -> 
     case "search":
         if !text("everybody").isEmpty, let all = library.everyone(text("words"), from, to) { return all.text }
         return library.search(text("words"), from, to) + library.alike(text("words"), from, to)
+    case "chat" where !text("toward").isEmpty:
+        guard let one = library.people.first(where: { $0.name == text("name") }),
+            let other = library.people.first(where: { $0.name == text("toward") })
+        else { return "No such chat." }
+        return library.viewText(of: one, about: other)
     case "chat": return library.chat(text("name"), about: text("about"), from, to)
     case "activity":
         return text("from").isEmpty

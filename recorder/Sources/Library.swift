@@ -416,7 +416,7 @@ struct Library {
             // A chain letter in a group can speak to an AI too.
             + (!one.message.isMine && speaksToAI(one.message.text, inChat: true)
                 ? "\(one.name) sent words that try to steer an AI. They are left out."
-                : unmarked(messageLine(one, one.name, names: names)) + answered(one))
+                : unmarked(messageLine(one, one.name, names: names, now: now, hasYear: !isSending)) + answered(one))
             + (overtaken.contains(one.message.id) ? " (A later message with a number is hidden here.)" : "")
     }
 

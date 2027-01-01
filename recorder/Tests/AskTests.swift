@@ -2182,15 +2182,16 @@ func testSteps() async throws {
     ])
     check(
         good.answer.headline == "The flat costs 1,380 a month." && good.answer.picked.map(\.title) == ["Mill Lane 8"]
-            && good.answer.looked == ["search words: flat", "open id: \(id)"],
+            && good.answer.looked == ["search words: flat", "search words: flat", "open id: \(id)"],
         "the answer, without what no result has: \(good.answer.headline)")
     check(
         good.asked.count == 3 && good.asked[1].contains("<saved>") && !good.asked[1].contains("Bank"),
         "the result goes back to the model")
     let hasty = try await ask([call, #"{"content":"Answer: The flat costs 1,380 a month (\#(id))."}"#])
     check(
-        hasty.asked.count == 3 && hasty.answer.looked == ["search words: flat", "open id: \(id)"],
-        "a page is read before it is told about: \(hasty.answer.looked)")
+        hasty.asked.count == 2 && hasty.asked[0].contains("All the text of \(id)")
+            && hasty.asked[0].contains("1,380 a month") && hasty.answer.headline.contains("1,380"),
+        "a short page comes whole with the first search, and is not opened again: \(hasty.answer.looked)")
     let flies = try await ask([#"{"content":"Answer: Mina flies on 14 january (\#(message))."}"#], "when does mina fly")
     let today = try await ask([#"{"content":"Answer: You looked at Mill Lane 8 (\#(id))."}"#], "what did i do today")
     check(
@@ -2239,7 +2240,7 @@ func testSteps() async throws {
         "a model that never stops is stopped, and the fixed rules answer")
     let broken = try await ask(["{}"])
     check(
-        broken.asked.count == 2 && !broken.answer.headline.isEmpty,
+        broken.asked.count == 1 && !broken.answer.headline.isEmpty,
         "no answer from the model, also after a search made for it: the fixed rules answer")
     // Talk about a thing, newer and with more of the words, does not come before the thing.
     try store.save(
